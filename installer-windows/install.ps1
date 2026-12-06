@@ -21,6 +21,35 @@ try {
     Write-Host "Descargando SHA256SUMS.txt..."
     Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $SumsPath
 
+    $OpenSsl = Get-Command openssl -ErrorAction SilentlyContinue
+    if ($OpenSsl) {
+        $SigPath = Join-Path $TmpDir "SHA256SUMS.txt.sig"
+        $SigDownloaded = $false
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/SHA256SUMS.txt.sig" -OutFile $SigPath
+            $SigDownloaded = $true
+        } catch {
+            $SigDownloaded = $false
+        }
+        if ($SigDownloaded) {
+            $PubKeyPath = Join-Path $TmpDir "release-public.key"
+            $SigBinPath = Join-Path $TmpDir "SHA256SUMS.sig.bin"
+            @(
+                "-----BEGIN PUBLIC KEY-----"
+                "MCowBQYDK2VwAyEAeR+8mOgW/L/KEp2A/6Rs53y3wOrQg2QdPc3JL93V/O0="
+                "-----END PUBLIC KEY-----"
+            ) | Set-Content -Path $PubKeyPath -Encoding Ascii
+            $SigBytes = [Convert]::FromBase64String((Get-Content -Raw $SigPath).Trim())
+            [IO.File]::WriteAllBytes($SigBinPath, $SigBytes)
+            Write-Host "Verificando firma criptográfica Ed25519 de SHA256SUMS.txt..."
+            & $OpenSsl.Source pkeyutl -verify -pubin -inkey $PubKeyPath -rawin -in $SumsPath -sigfile $SigBinPath | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "ERROR DE SEGURIDAD: La firma Ed25519 de SHA256SUMS.txt no es válida."
+            }
+            Write-Host "Firma Ed25519 verificada correctamente."
+        }
+    }
+
     $Line = Get-Content $SumsPath | Where-Object { $_ -match "windows-amd64\.zip$" } | Select-Object -First 1
     if (-not $Line) {
         throw "No se encontró paquete windows-amd64.zip en SHA256SUMS.txt"

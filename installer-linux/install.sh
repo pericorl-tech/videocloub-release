@@ -48,6 +48,24 @@ trap 'rm -rf "${TMP_DIR}"' EXIT
 echo "Descargando manifiesto y checksums desde ${BASE_URL}..."
 curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
 
+RELEASE_PUBKEY_PEM='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAeR+8mOgW/L/KEp2A/6Rs53y3wOrQg2QdPc3JL93V/O0=
+-----END PUBLIC KEY-----'
+
+if command -v openssl >/dev/null 2>&1; then
+  if curl -fsSL "${BASE_URL}/SHA256SUMS.txt.sig" -o "${TMP_DIR}/SHA256SUMS.txt.sig" 2>/dev/null; then
+    printf '%s\n' "${RELEASE_PUBKEY_PEM}" > "${TMP_DIR}/release-public.key"
+    base64 -d "${TMP_DIR}/SHA256SUMS.txt.sig" > "${TMP_DIR}/SHA256SUMS.sig.bin"
+    echo "Verificando firma criptográfica Ed25519 de SHA256SUMS.txt..."
+    if ! openssl pkeyutl -verify -pubin -inkey "${TMP_DIR}/release-public.key" -rawin \
+      -in "${TMP_DIR}/SHA256SUMS.txt" -sigfile "${TMP_DIR}/SHA256SUMS.sig.bin" >/dev/null 2>&1; then
+      echo "ERROR DE SEGURIDAD: La firma Ed25519 de SHA256SUMS.txt no es válida." >&2
+      exit 1
+    fi
+    echo "Firma Ed25519 verificada correctamente."
+  fi
+fi
+
 FILENAME="$(awk "/linux-${ARCH}\\.tar\\.gz$/ {print \$2; exit}" "${TMP_DIR}/SHA256SUMS.txt")"
 if [ -z "${FILENAME}" ]; then
   echo "No se encontró paquete linux-${ARCH} en SHA256SUMS.txt" >&2
