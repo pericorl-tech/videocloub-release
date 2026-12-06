@@ -1,34 +1,73 @@
 # VideoCloud · Distribución Oficial
 
-Distribución binaria pública de **VideoCloud**, plataforma autónoma de mediateca personal y doméstica.
+**VideoCloud** es una plataforma autónoma de **mediateca personal y doméstica** para organizar, descubrir y reproducir tus películas y series desde cualquier dispositivo de tu red local (ordenador, móvil, tablet o Smart TV), sin suscripciones ni dependencia obligatoria de servidores externos.
 
-Este repositorio contiene únicamente **artefactos compilados** (en [Releases](https://github.com/pericorl-tech/videocloud-release/releases)), manifiestos de integridad (`SHA256SUMS.txt`, `manifest-latest.json`) e **instaladores verificados** para Unix (Linux) y Windows. El código fuente permanece en el repositorio privado.
+Este repositorio público contiene la **documentación oficial**, los **instaladores verificados** para Linux y Windows, las claves de firma (`release-public.key`) y los **artefactos binarios compilados** en [Releases](https://github.com/pericorl-tech/videocloud-release/releases). El código fuente permanece en el repositorio privado.
 
-## Plataformas soportadas
+---
+
+## ¿Qué es VideoCloud y para qué sirve?
+
+- **Tu mediateca privada 24/7:** centraliza tus carpetas locales de películas y series, identifica temporadas/episodios y reproduce en navegadores y Smart TVs sin recodificar el vídeo (`-c:v copy`).
+- **Descubrimiento editorial en España (`es_ES`):** escaparate por plataformas de streaming con fichas enriquecidas y clasificación oficial por edades (`TP`, `7`, `12`, `16`, `18`, `X`, `NR`).
+- **Perfiles y control parental por PIN:** historial de visionado independiente por persona y perfiles infantiles seguros.
+- **Almacenamiento híbrido cifrado (opcional):** amplía tu capacidad conectando Google Drive, OneDrive, MEGA, S3 o WebDAV con cifrado local `AES-256-CTR + HKDF-SHA256`, cuota controlada y frase de recuperación **BIP-39 (24 palabras)**.
+- **Verificación acústica de idioma e IA (opcional):** confirma automáticamente la variedad de audio (`es-ES` / `es-419`) y desempata fichas usando proveedores en nube o locales (`Ollama`).
+- **Extensible mediante plugins de terceros (`.vcp`):** el núcleo es ligero y estrictamente personal, pero **las posibilidades de VideoCloud se amplían enormemente instalando plugins externos** (oficiales o de la comunidad) arrastrando un archivo `.vcp` en **Ajustes → Plugins**, sin consola ni reinicio.
+
+---
+
+## Documentación oficial
+
+| Documento | Qué encontrarás |
+|---|---|
+| **[Guía de Instalación](docs/guia-instalacion.md)** | Requisitos mínimos de hardware, instalación paso a paso en **Ubuntu**, **Debian**, **Raspberry Pi OS** y **Windows 10/11**, configuración de `ffmpeg`, servicio automático `systemd`, red local/Tailscale y actualización. |
+| **[Manual de Usuario](docs/manual-usuario.md)** | Primer arranque, uso del Catálogo, Biblioteca, reproductor, Control Parental, almacenamiento cifrado en la nube, copias de seguridad e instalación y gestión de **plugins de terceros (`.vcp`)**. |
+| **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](docs/desarrollo-plugins.md)** | Documentación técnica completa para desarrolladores: formato `.vcp`, manifiesto `plugin.json`, contrato Backend Python, Frontend ESM, slots de interfaz, tokens de diseño «Lima Nocturna», API HTTP y empaquetado con `SHA256SUMS`. |
+
+---
+
+## Plataformas soportadas y requisitos mínimos
+
+- **Hardware mínimo:** CPU de 2 núcleos **64 bits** (`x86_64` o `ARM64` / Raspberry Pi 4+), **2 GB de RAM** (recomendado 4–8 GB) y **2 GB libres** en disco para la aplicación y caché (más tu almacenamiento multimedia).
+- **Dependencia recomendada:** `ffmpeg` / `ffprobe` para reproducción HLS y análisis multimedia.
 
 | Plataforma | Arquitectura | Artefacto |
 |---|---|---|
-| Linux (Debian 12+, Ubuntu 22.04/24.04, Raspberry Pi OS) | `x86_64` (`amd64`) | `videocloud-<versión>-linux-amd64.tar.gz` |
+| Linux (Ubuntu 22.04/24.04 LTS, Debian 12+, derivados) | `x86_64` (`amd64`) | `videocloud-<versión>-linux-amd64.tar.gz` |
 | Linux (Raspberry Pi 4/5, servidores ARM64) | `aarch64` (`arm64`) | `videocloud-<versión>-linux-arm64.tar.gz` |
 | Windows 10 / 11 | `x64` (`amd64`) | `videocloud-<versión>-windows-amd64.zip` |
 
+---
+
 ## Instalación rápida
 
-### Linux (`amd64` y `arm64`)
+### Ubuntu / Debian / Raspberry Pi OS (Linux)
 
 ```bash
+# 1. Instalar ffmpeg (recomendado)
+sudo apt update && sudo apt install -y ffmpeg curl
+
+# 2. Instalar VideoCloud (modo usuario, sin root)
 bash installer-linux/install.sh
+
+# O en modo sistema (/opt/videocloud):
+# sudo bash installer-linux/install.sh --system
 ```
 
-El instalador detecta la arquitectura (`amd64` o `arm64`), descarga el paquete y `SHA256SUMS.txt` desde el último Release, verifica la firma SHA-256 e instala el binario en `~/.local/opt/videocloud` con enlace simbólico en `~/.local/bin/videocloud` (o en `/opt/videocloud` y `/usr/local/bin/videocloud` si se ejecuta con `--system` como `root`).
-
-### Windows (`x64`)
+### Windows 10 / 11 (`x64`)
 
 ```powershell
+# 1. Instalar ffmpeg (recomendado)
+winget install --id Gyan.FFmpeg -e
+
+# 2. Instalar VideoCloud en %LOCALAPPDATA%\VideoCloud
 powershell -ExecutionPolicy Bypass -File .\installer-windows\install.ps1
 ```
 
-Descarga el paquete `.zip` y `SHA256SUMS.txt` del último Release, verifica el hash SHA-256 e instala `videocloud.exe` en `%LOCALAPPDATA%\VideoCloud`.
+Para detalles de arranque, `systemd`, firewall y acceso desde otros dispositivos, consulta la **[Guía de Instalación completa](docs/guia-instalacion.md)**.
+
+---
 
 ## Verificación manual de integridad y firma Ed25519
 
@@ -41,6 +80,9 @@ openssl pkeyutl -verify -pubin -inkey release-public.key -rawin \
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
-## Plugins oficiales
+---
 
-Los paquetes `.vcp` y binarios del sidecar P2P se distribuyen en el repositorio público [`videocloud-plugin-release`](https://github.com/pericorl-tech/videocloud-plugin-release/releases).
+## Plugins de terceros
+
+VideoCloud admite extensiones externas en formato `.vcp` que pueden instalarse directamente desde **Ajustes → Plugins**.
+Si quieres crear tu propio plugin para VideoCloud, consulta la **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](docs/desarrollo-plugins.md)**.

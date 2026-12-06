@@ -1,0 +1,194 @@
+# Manual de Usuario de VideoCloud
+
+> **Versión cubierta:** VideoCloud `v1.4.x`
+> **Interfaz:** Aplicación web adaptable (*móvil, tablet, ordenador y Smart TV*).
+
+---
+
+## 1. ¿Qué es VideoCloud y para qué sirve?
+
+**VideoCloud** es una plataforma autónoma de **mediateca personal y doméstica** que instalas en tu propio equipo (un PC con Ubuntu o Windows, un mini servidor o una Raspberry Pi 4/5) para organizar, descubrir y reproducir tus películas y series desde cualquier dispositivo de tu red local.
+
+A diferencia de los servicios comerciales cerrados, VideoCloud:
+- **Es 100 % tuyo y privado:** tus archivos, tu historial de visionado y tus credenciales permanecen en tu equipo sin cuentas obligatorias en servidores externos.
+- **Funciona incluso sin Internet:** tu biblioteca local, tus fichas ya catalogadas y la reproducción en tu red doméstica siguen operando 24/7 aunque caiga tu conexión a Internet.
+- **No recodifica el vídeo:** reproduce tus archivos en navegadores y televisores de forma ligera y eficiente manteniendo la calidad original de imagen.
+- **Protege a toda la familia:** incorpora perfiles individuales y control parental basado en la clasificación oficial por edades en España (`TP`, `7`, `12`, `16`, `18`, `X`, `NR`) protegido por PIN.
+- **Escala con almacenamiento híbrido cifrado:** si te quedas sin espacio en disco, puedes conectar tu propia nube personal (Google Drive, OneDrive, MEGA, S3 o WebDAV) con cifrado de extremo a extremo y recuperación mediante frase de 24 palabras (BIP-39).
+- **Crece contigo mediante plugins de terceros (`.vcp`):** el núcleo de VideoCloud es limpio, rápido y estrictamente doméstico, pero **sus posibilidades se amplían enormemente instalando plugins externos** (oficiales o de la comunidad) directamente desde la interfaz web, sin tocar la consola ni reiniciar el servidor.
+
+---
+
+## 2. Primer arranque y configuración inicial
+
+Si aún no has instalado VideoCloud, sigue primero la **[Guía de Instalación](guia-instalacion.md)**.
+
+### 2.1 Acceder a la aplicación
+
+Una vez arrancado el servicio, abre tu navegador web en:
+- **En el mismo equipo:** `http://127.0.0.1:8765`
+- **Desde otro dispositivo de tu red local:** `http://<IP-DEL-EQUIPO>:8765`
+
+### 2.2 Asistente de bienvenida
+
+En el primer acceso verás un **asistente guiado** (que puedes completar en menos de 2 minutos u omitir para configurar más tarde):
+
+1. **Carpetas de tu biblioteca:** indica dónde guardas tus **Películas** y tus **Series** (puedes añadir varias carpetas o discos externos). VideoCloud comprobará automáticamente los permisos de lectura y el espacio disponible.
+2. **Plataformas de streaming favoritas:** selecciona tus plataformas habituales en España (`Netflix`, `Prime Video`, `Disney+`, `Max (HBO)`, `Movistar Plus+`, `SkyShowtime`, `Filmin`, `Apple TV+`) para personalizar el escaparate de **Catálogo**.
+3. **Resumen de capacidades:** comprueba el estado inicial del reproductor (`ffmpeg`), almacenamiento y opciones adicionales (IA y plugins).
+
+### 2.3 Acceso de administración (Token)
+
+Para proteger tu instalación frente a cambios no deseados desde otros dispositivos de la red, todas las acciones de escritura (cambiar ajustes, instalar plugins, crear copias de seguridad o borrar archivos) requieren el **token de administración**:
+
+- Al iniciarse por primera vez, VideoCloud genera automáticamente un token seguro en `${data_dir}/secrets/credentials.json`.
+- Cuando realices una acción administrativa en **Ajustes**, la interfaz te pedirá pegarlo una sola vez y lo recordará en tu navegador.
+- *(Opcional, solo para redes domésticas de total confianza)* Puedes gestionar las **Redes de confianza** (por ejemplo, tu subred local `192.168.1.0/24` o tu red privada Tailscale `100.64.0.0/10`) en **Ajustes → Opciones avanzadas**.
+
+---
+
+## 3. Recorrido por la interfaz y funciones principales
+
+La barra de navegación principal (superior en escritorio y barra inferior en móvil) da acceso a las cuatro grandes áreas del núcleo:
+
+```text
+[ Catálogo ]   [ Biblioteca ]   [ Almacenamiento ]   [ Ajustes ]   (+ vistas de tus Plugins activos)
+```
+
+### 3.1 Catálogo (`#/`) — Descubrimiento editorial
+
+El **Catálogo** es tu escaparate visual de estrenos, novedades y títulos destacados en España (`es_ES`):
+- Filtra por **películas** o **series**, por **plataforma de streaming**, género o clasificación por edades.
+- Haz clic en cualquier carátula para abrir su **Ficha unificada**, donde verás sinopsis, año, puntuación, temporadas/episodios, disponibilidad en tus plataformas y si ya forma parte de tu biblioteca local.
+- Si tienes plugins activos que aportan acciones contextuales, sus botones aparecerán integrados de forma natural dentro de cada ficha.
+
+### 3.2 Biblioteca (`#/biblioteca`) — Tu mediateca local e híbrida
+
+La **Biblioteca** reúne todo el contenido multimedia disponible en tus carpetas locales y en tu almacenamiento híbrido:
+- **Escaneo incremental:** VideoCloud detecta automáticamente nuevos archivos de películas y series, identifica temporadas y episodios y analiza sus pistas técnicas (códec de vídeo, pistas de audio y subtítulos) mediante `ffprobe`.
+- **Lanzar escaneo manual:** pulsa **Escanear biblioteca** en cualquier momento tras copiar archivos nuevos a tus carpetas.
+- **Búsqueda y filtros rápidos:** encuentra obras por título, estado de visionado o edad recomendada.
+- **Borrado seguro:** si decides eliminar un archivo desde una ficha (requiere permisos de administrador y confirmación explícita), la operación queda auditada y confinada estrictamente a tus raíces configuradas.
+
+### 3.3 Reproducción en cualquier pantalla
+
+VideoCloud adapta la entrega del vídeo automáticamente al dispositivo que uses:
+- **Reproducción directa (`Range 206`):** cuando el navegador o reproductor soporta el formato nativamente, el vídeo arranca de forma instantánea.
+- **Streaming HLS bajo demanda:** para contenedores como `.mkv` o pistas de audio `AC3`/`DTS`, VideoCloud remultiplexa al vuelo copiando la pista de vídeo intacta (`-c:v copy`, sin pérdida de calidad ni saturación de CPU) y adaptando únicamente el audio a `AAC` estéreo.
+- **Subtítulos `WebVTT`:** selección de pistas de audio y subtítulos directamente desde el reproductor.
+- **Progreso sincronizado:** VideoCloud recuerda automáticamente el punto exacto donde dejaste cada película o episodio para retomarlo después desde otro dispositivo.
+- **Smart TVs (DLNA):** en la misma red local, muchos televisores pueden detectar tu biblioteca de VideoCloud mediante descubrimiento DLNA/SSDP.
+
+### 3.4 Perfiles y Control Parental
+
+En **Ajustes → Perfiles** y **Ajustes → Control parental** puedes adaptar VideoCloud para toda la casa:
+- **Perfiles independientes:** cada miembro de la familia mantiene su propio historial y progreso de visionado.
+- **Perfiles infantiles / restringidos:** ocultan automáticamente contenido por encima del límite de edad configurado y bloquean el acceso a ajustes administrativos y vistas de plugins no autorizadas para menores.
+- **Clasificación oficial española:** `TP` (Todos los públicos), `7`, `12`, `16`, `18`, `X` y `NR` (No recomendada/sin calificar).
+- **Protección por PIN:** cambia o verifica el PIN de desbloqueo adulto desde **Ajustes → Control parental**. Si alguna vez olvidas el PIN, puedes restablecerlo localmente desde la terminal con `videocloud profiles reset-pin`.
+
+### 3.5 Almacenamiento Híbrido Cifrado (`#/almacenamiento`)
+
+Por defecto, VideoCloud funciona en modo **100 % local** sin necesidad de ninguna nube. Cuando quieras ampliar capacidad o respaldar tu biblioteca fuera de casa:
+
+1. Ve a **Ajustes → Almacenamiento** y conecta uno de los **5 proveedores compatibles**:
+   - **Google Drive**
+   - **Microsoft OneDrive**
+   - **MEGA**
+   - **Almacenamiento compatible con S3** (AWS S3, Backblaze B2, Cloudflare R2, MinIO, Wasabi...)
+   - **WebDAV** (Nextcloud, ownCloud, Koofr...)
+2. **Cuota controlada:** fija un límite estricto de espacio para no superar nunca la capacidad contratada.
+3. **Cifrado autenticado local:** antes de subir cualquier archivo, VideoCloud lo cifra en tu equipo (`AES-256-CTR` + `HKDF-SHA256`) y genera recibos criptográficos `SHA-256` verificables. Tu proveedor cloud nunca puede ver el contenido de tus archivos.
+4. **Recuperación ante desastres (BIP-39):** VideoCloud genera una **frase semilla de 24 palabras** (estándar BIP-39) para tu clave maestra. Guárdala en un lugar seguro offline: con ella podrás recuperar el acceso a toda tu biblioteca cifrada incluso si pierdes el equipo original.
+
+> [!CAUTION]
+> **Guarda tu frase de recuperación BIP-39 (24 palabras) en un lugar seguro.** Como el cifrado es de conocimiento cero (*zero-knowledge*), nadie puede recuperar tus archivos cifrados en la nube si pierdes tanto el equipo como tu clave maestra/semilla.
+
+### 3.6 Inteligencia Artificial opcional (Bóveda privada)
+
+En **Ajustes → Inteligencia artificial** puedes activar de forma totalmente opcional un proveedor de IA (en nube o un servidor local como **Ollama** en tu propia red) aislado en la bóveda privada (`ai-vault`):
+- **Verificación acústica de idioma (`audio_idioma`):** extrae únicamente fragmentos breves de audio (`25 s`) para confirmar automáticamente si una pista está en castellano (`es-ES`), español latino (`es-419`) u otro idioma. **Requiere un modelo con entrada de audio nativa** (`input_audio`, por ejemplo familia Gemini Flash o modelos multimodales con audio).
+- **Desempate de fichas (`metadata_disambiguate`):** ayuda a elegir la ficha correcta cuando existen varias películas o series con títulos muy parecidos. **Funciona con cualquier modelo de texto** compatible con la API de OpenAI (`POST /v1/chat/completions`).
+
+Si no configuras ningún proveedor de IA, esta función permanece desactivada con **0 % de consumo de CPU y RAM**.
+
+#### Dónde obtener APIs de IA gratuitas (limitadas) o económicas
+
+VideoCloud se conecta mediante el estándar compatible con OpenAI (`/v1/chat/completions`) y permite configurar un **modelo principal** y un **modelo de respaldo** (*fallback*) con conmutación automática si se agota la cuota gratuita del primero:
+
+| Proveedor | Tipo de acceso | Tareas compatibles en VideoCloud | Notas y límites habituales |
+|---|---|---|---|
+| **[Google AI Studio (Gemini API)](https://aistudio.google.com/)** | **Gratuito con límite** (RPM/RPD) | `audio_idioma` + `metadata_disambiguate` | Muy recomendable para empezar: soporta audio nativo (Gemini Flash) sin tarjeta en su capa gratuita. |
+| **[OpenRouter](https://openrouter.ai/)** | **Gratuito con límite** (modelos `:free`) + prepago | `metadata_disambiguate` (`:free`) y `audio_idioma` (modelos con audio) | Agrupa cientos de modelos bajo una sola API compatible con OpenAI. Los modelos `:free` tienen cuota diaria limitada. |
+| **[Groq](https://console.groq.com/)** | **Gratuito con límite** (sin tarjeta) | `metadata_disambiguate` | Inferencia de texto ultrarrápida (Llama y modelos abiertos) con límites por minuto y día. |
+| **[Mistral AI (La Plateforme)](https://console.mistral.ai/)** | **Gratuito con límite** (*Experiment*) | `metadata_disambiguate` | Plan gratuito experimental compatible con OpenAI con límites periódicos. |
+| **[Cerebras](https://cloud.cerebras.ai/)** / **[SambaNova](https://cloud.sambanova.ai/)** | **Gratuito con límite** | `metadata_disambiguate` | Modelos abiertos de alta velocidad con cuota diaria/por minuto reducida, útiles como respaldo. |
+| **[GitHub Models](https://github.com/marketplace/models)** | **Gratuito con límite** (cuenta GitHub) | `metadata_disambiguate` | Cuota diaria para pruebas personales con modelos pequeños y abiertos. |
+| **[OpenCode Go / Zen](https://opencode.ai/)** | **Económico** (suscripción mensual *Go* o prepago *Zen*) | `metadata_disambiguate` (*Go*/*Zen*) y `audio_idioma` (modelos multimodales en *Zen*) | Acceso sencillo con tarifa plana mensual baja (*Go*) o pago por uso a coste de proveedor (*Zen*). |
+| **[NanoGPT](https://nano-gpt.com/)** / **[Novita AI](https://novita.ai/)** / **[AIMLAPI](https://aimlapi.com/)** | **Prepago / créditos de prueba** | `metadata_disambiguate` y modelos con audio compatibles | Pasarelas multi-modelo compatibles con OpenAI ideales para pagar solo por lo que consumes. |
+| **[Ollama](https://ollama.com/)** / **LM Studio** (Local o LAN) | **100 % gratuito y privado** (tu hardware) | `metadata_disambiguate` (y audio si el modelo local lo soporta) | Sin cuotas externas ni envío de datos fuera de casa (`http://<IP>:11434/v1`). |
+
+> [!TIP]
+> **Ahorro de cuota:** Como las dos tareas de VideoCloud solo se ejecutan bajo demanda (al verificar un archivo nuevo o desempatar una ficha ambigua), una capa gratuita como **Google AI Studio** combinada con un respaldo gratuito (por ejemplo **OpenRouter `:free`** o **Groq** para metadatos) suele ser más que suficiente para uso doméstico.
+
+### 3.7 Copias de seguridad y mantenimiento
+
+En **Ajustes → Copias de seguridad**:
+- **Crear copia en caliente:** genera un paquete `.tar.gz` consistente de tu base de datos SQLite y tu configuración sin interrumpir la reproducción, acompañado de su huella `SHA-256`.
+- **Restaurar copia verificada:** antes de sustituir nada, VideoCloud valida el checksum `SHA-256` y la integridad de la base de datos (`PRAGMA integrity_check`).
+- **Exportar e importar ajustes:** útil para migrar tu configuración a otro equipo.
+
+---
+
+## 4. Amplía las posibilidades con Plugins de terceros (`.vcp`)
+
+Una de las mayores fortalezas de VideoCloud es su **arquitectura extensible mediante plugins externos**.
+
+Mientras el núcleo garantiza estabilidad, privacidad y bajo consumo para gestionar y reproducir tu mediateca personal, **los plugins de terceros multiplican lo que VideoCloud puede hacer**, permitiéndote añadir exactamente las capacidades que necesites sin sobrecargar el programa base:
+
+- Nuevas vistas completas accesibles desde el menú principal (`Catálogo`, `Biblioteca`, ..., y las secciones de cada plugin).
+- Botones y acciones integradas directamente dentro de las fichas de películas, series, temporadas y episodios.
+- Widgets de estado rápido en la barra superior.
+- Integraciones con servicios externos, metadatos personalizados o herramientas avanzadas de organización.
+- Paneles de configuración propios dentro de **Ajustes → Plugins**.
+
+### 4.1 Cómo instalar un plugin (`.vcp` o `.zip`)
+
+La instalación es **100 % desatendida y en caliente** (no necesitas consola ni reiniciar VideoCloud):
+
+1. Obtén el paquete del plugin (archivo **`.vcp`** o **`.zip`**) desde una fuente de confianza o tu propio entorno de desarrollo.
+2. Abre VideoCloud y ve a **Ajustes → Plugins**.
+3. **Arrastra y suelta** el archivo `.vcp` sobre el área de instalación (o haz clic para seleccionarlo desde tu equipo).
+4. VideoCloud verificará automáticamente:
+   - Que el paquete no exceda el límite seguro (`50 MiB`).
+   - Que no contenga rutas maliciosas (*anti Zip-Slip*).
+   - La integridad criptográfica de cada archivo listado en `SHA256SUMS` (si el paquete lo incluye).
+   - La validez del manifiesto `plugin.json`.
+5. Al instante, el plugin queda instalado y activado: sus nuevos menús, botones y pestañas de configuración aparecen en vivo sin recargar la aplicación.
+
+### 4.2 Gestionar, configurar y desinstalar plugins
+
+Desde **Ajustes → Plugins** tienes control total sobre cada extensión:
+- **Estado de salud independiente:** cada plugin reporta su propia salud sin afectar al estado global del núcleo de VideoCloud.
+- **Activar / Desactivar en caliente:** desactiva un plugin temporalmente con un clic; sus rutas, menús y widgets desaparecen al instante y sus recursos se liberan limpiamente.
+- **Configurar:** los plugins con opciones propias muestran su pestaña dedicada en la zona inferior de **Ajustes → Plugins**.
+- **Desinstalar:** elimina completamente el paquete del plugin del directorio `${data_dir}/plugins/<id>/` sin afectar a tu biblioteca ni a tus películas.
+
+> [!WARNING]
+> **Seguridad con plugins de terceros:** Un plugin `.vcp` puede ejecutar código backend en tu nodo de VideoCloud. Instala únicamente plugins procedentes de fuentes oficiales o desarrolladores en los que confíes, y verifica siempre su procedencia antes de subirlos.
+
+---
+
+## 5. Preguntas frecuentes (FAQ)
+
+### ¿Puedo usar VideoCloud desde el móvil o la tablet?
+Sí. La interfaz web es completamente adaptable (*responsive*, desde pantallas móviles de `360px` hasta monitores `4K`). Solo tienes que abrir `http://<IP-DE-TU-EQUIPO>:8765` en el navegador de tu móvil conectado al mismo Wi-Fi.
+
+### ¿Puedo acceder a mi VideoCloud desde fuera de casa?
+La forma más segura y sencilla recomendada es utilizar una VPN personal como **Tailscale** o **WireGuard** en tu servidor y tu móvil, y añadir el rango de tu red VPN (por ejemplo `100.64.0.0/10` para Tailscale) en **Ajustes → Opciones avanzadas → Redes de confianza**. Evita exponer el puerto `8765` directamente a Internet sin HTTPS ni VPN.
+
+### ¿Qué pasa si desinstalo o actualizo VideoCloud? ¿Pierdo mis películas?
+Nunca. VideoCloud trata tus carpetas de películas y series como patrimonio independiente. Actualizar o desinstalar el binario no toca jamás tus archivos multimedia.
+
+### ¿Cómo puedo crear mi propio plugin para VideoCloud?
+Consulta la **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](desarrollo-plugins.md)**, donde encontrarás el contrato completo de backend Python, frontend JavaScript ESM, tokens de diseño y empaquetado.

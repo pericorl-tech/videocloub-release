@@ -53,6 +53,12 @@ if [ -z "${FILENAME}" ]; then
   echo "No se encontró paquete linux-${ARCH} en SHA256SUMS.txt" >&2
   exit 1
 fi
+case "${FILENAME}" in
+  *[!A-Za-z0-9._-]*|*/*|*..*)
+    echo "Nombre de archivo inválido en SHA256SUMS.txt: ${FILENAME}" >&2
+    exit 1
+    ;;
+esac
 
 echo "Descargando ${FILENAME}..."
 curl -fsSL "${BASE_URL}/${FILENAME}" -o "${TMP_DIR}/${FILENAME}"
@@ -60,7 +66,7 @@ curl -fsSL "${BASE_URL}/${FILENAME}" -o "${TMP_DIR}/${FILENAME}"
 echo "Verificando SHA-256..."
 (
   cd "${TMP_DIR}"
-  grep "  ${FILENAME}$" SHA256SUMS.txt | sha256sum -c -
+  grep -F "  ${FILENAME}" SHA256SUMS.txt | sha256sum -c -
 )
 
 echo "Instalando en ${INSTALL_DIR}..."

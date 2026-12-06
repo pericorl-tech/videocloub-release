@@ -28,6 +28,9 @@ try {
     $Parts = $Line -split "\s+"
     $ExpectedHash = $Parts[0].ToLowerInvariant()
     $FileName = $Parts[1]
+    if ($FileName -notmatch "^[A-Za-z0-9._-]+$" -or $FileName.Contains("..")) {
+        throw "Nombre de archivo inválido en SHA256SUMS.txt: $FileName"
+    }
 
     $ZipPath = Join-Path $TmpDir $FileName
     Write-Host "Descargando $FileName..."
