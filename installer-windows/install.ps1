@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 param(
     [string]$Version = "latest",
-    [string]$InstallDir = "$env:LOCALAPPDATA\VideoCloud"
+    [string]$InstallDir = "$env:LOCALAPPDATA\VideoCloub"
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = "pericorl-tech/videocloud-release"
+$Repo = "pericorl-tech/videocloub-release"
 
 if ($Version -eq "latest") {
     $BaseUrl = "https://github.com/$Repo/releases/latest/download"
@@ -13,7 +13,7 @@ if ($Version -eq "latest") {
     $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
 }
 
-$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("videocloud-install-" + [System.Guid]::NewGuid().ToString("N"))
+$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("videocloub-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TmpDir | Out-Null
 
 try {
@@ -78,9 +78,9 @@ try {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Expand-Archive -Path $ZipPath -DestinationPath $InstallDir -Force
 
-    $Exe = Join-Path $InstallDir "videocloud.exe"
+    $Exe = Join-Path $InstallDir "videocloub.exe"
     if (-not (Test-Path $Exe)) {
-        throw "No se encontró videocloud.exe tras la extracción."
+        throw "No se encontró videocloub.exe tras la extracción."
     }
 
     Write-Host "Verificando binario instalado:"

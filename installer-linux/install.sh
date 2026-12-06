@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="pericorl-tech/videocloud-release"
+REPO="pericorl-tech/videocloub-release"
 MODE="user"
 VERSION="latest"
 
@@ -29,11 +29,11 @@ if [ "${MODE}" = "system" ]; then
     echo "El modo --system requiere ejecutarse como root (sudo)." >&2
     exit 1
   fi
-  INSTALL_DIR="/opt/videocloud"
-  BIN_LINK="/usr/local/bin/videocloud"
+  INSTALL_DIR="/opt/videocloub"
+  BIN_LINK="/usr/local/bin/videocloub"
 else
-  INSTALL_DIR="${HOME}/.local/opt/videocloud"
-  BIN_LINK="${HOME}/.local/bin/videocloud"
+  INSTALL_DIR="${HOME}/.local/opt/videocloub"
+  BIN_LINK="${HOME}/.local/bin/videocloub"
 fi
 
 if [ "${VERSION}" = "latest" ]; then
@@ -93,7 +93,7 @@ mkdir -p "${INSTALL_DIR}.new" "$(dirname "${BIN_LINK}")"
 tar -xzf "${TMP_DIR}/${FILENAME}" -C "${INSTALL_DIR}.new" --strip-components=1
 rm -rf "${INSTALL_DIR}"
 mv "${INSTALL_DIR}.new" "${INSTALL_DIR}"
-ln -sfn "${INSTALL_DIR}/videocloud" "${BIN_LINK}"
+ln -sfn "${INSTALL_DIR}/videocloub" "${BIN_LINK}"
 
 echo "Verificando binario instalado:"
 "${BIN_LINK}" --version

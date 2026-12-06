@@ -28,11 +28,11 @@ VideoCloub está diseñado para funcionar de forma ligera y continua (24/7) incl
 
 | Sistema operativo | Arquitectura | Artefacto oficial | Soporte |
 |---|---|---|---|
-| **Ubuntu 22.04 LTS / 24.04 LTS** | `x86_64` (`amd64`) / `ARM64` | `videocloud-<ver>-linux-<arch>.tar.gz` | Completo (recomendado) |
-| **Debian 12 (Bookworm) / 13** | `x86_64` (`amd64`) / `ARM64` | `videocloud-<ver>-linux-<arch>.tar.gz` | Completo (recomendado) |
-| **Raspberry Pi OS (64-bit)** | `ARM64` (`aarch64`) | `videocloud-<ver>-linux-arm64.tar.gz` | Completo (perfil `arm64_sbc`) |
-| **Otras distros Linux (Fedora, Arch, Mint, Pop!_OS...)** | `x86_64` / `ARM64` (`glibc >= 2.31`) | `videocloud-<ver>-linux-<arch>.tar.gz` | Compatible |
-| **Windows 10 (1903+) / Windows 11** | `x64` (`amd64`) | `videocloud-<ver>-windows-amd64.zip` | Completo (binario nativo `.exe`) |
+| **Ubuntu 22.04 LTS / 24.04 LTS** | `x86_64` (`amd64`) / `ARM64` | `videocloub-<ver>-linux-<arch>.tar.gz` | Completo (recomendado) |
+| **Debian 12 (Bookworm) / 13** | `x86_64` (`amd64`) / `ARM64` | `videocloub-<ver>-linux-<arch>.tar.gz` | Completo (recomendado) |
+| **Raspberry Pi OS (64-bit)** | `ARM64` (`aarch64`) | `videocloub-<ver>-linux-arm64.tar.gz` | Completo (perfil `arm64_sbc`) |
+| **Otras distros Linux (Fedora, Arch, Mint, Pop!_OS...)** | `x86_64` / `ARM64` (`glibc >= 2.31`) | `videocloub-<ver>-linux-<arch>.tar.gz` | Compatible |
+| **Windows 10 (1903+) / Windows 11** | `x64` (`amd64`) | `videocloub-<ver>-windows-amd64.zip` | Completo (binario nativo `.exe`) |
 
 ### 1.3 Dependencias externas del sistema
 
@@ -66,14 +66,14 @@ ffprobe -version | head -n 1
 
 ### 2.2 Paso 2: Ejecutar el instalador oficial
 
-Descarga y ejecuta el instalador oficial de [`videocloud-release`](https://github.com/pericorl-tech/videocloud-release). El script detecta automáticamente tu arquitectura (`amd64` o `arm64`), descarga la última versión, verifica su huella `SHA-256` y valida el binario:
+Descarga y ejecuta el instalador oficial de [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release). El script detecta automáticamente tu arquitectura (`amd64` o `arm64`), descarga la última versión, verifica su huella `SHA-256` y valida el binario:
 
 #### Opción A — Instalación de usuario (recomendada en PC/escritorio, sin `sudo`)
 
-Instala en `~/.local/opt/videocloud` y crea el comando en `~/.local/bin/videocloud`:
+Instala en `~/.local/opt/videocloub` y crea el comando en `~/.local/bin/videocloub`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloud-release/main/installer-linux/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-linux/install.sh | bash
 ```
 
 Si `~/.local/bin` aún no está en tu `PATH`, añádelo a `~/.bashrc` o `~/.profile`:
@@ -84,10 +84,10 @@ export PATH="$HOME/.local/bin:$PATH"
 
 #### Opción B — Instalación de sistema (recomendada en servidores y Raspberry Pi)
 
-Instala en `/opt/videocloud` y crea el enlace en `/usr/local/bin/videocloud`:
+Instala en `/opt/videocloub` y crea el enlace en `/usr/local/bin/videocloub`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloud-release/main/installer-linux/install.sh | sudo bash -s -- --system
+curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-linux/install.sh | sudo bash -s -- --system
 ```
 
 > [!TIP]
@@ -98,13 +98,13 @@ curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloud-release/ma
 Verifica la versión instalada:
 
 ```bash
-videocloud --version
+videocloub --version
 ```
 
 Arranca el servidor en modo interactivo para una primera prueba:
 
 ```bash
-videocloud serve --component server --host 0.0.0.0 --port 8765
+videocloub serve --component server --host 0.0.0.0 --port 8765
 ```
 
 Abre tu navegador en:
@@ -117,7 +117,7 @@ Para que VideoCloub arranque automáticamente al encender el equipo y se recuper
 
 #### Servicio de usuario (`systemd --user`, sin `root`)
 
-1. Crea la unidad `~/.config/systemd/user/videocloud.service`:
+1. Crea la unidad `~/.config/systemd/user/videocloub.service`:
 
 ```ini
 [Unit]
@@ -127,7 +127,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/videocloud serve --component server --host 0.0.0.0 --port 8765
+ExecStart=%h/.local/bin/videocloub serve --component server --host 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=5
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
@@ -140,8 +140,8 @@ WantedBy=default.target
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now videocloud.service
-systemctl --user status videocloud.service
+systemctl --user enable --now videocloub.service
+systemctl --user status videocloub.service
 ```
 
 3. *(Opcional, para servidores sin sesión gráfica)* Permite que el servicio siga activo aunque cierres sesión:
@@ -152,11 +152,11 @@ sudo loginctl enable-linger "$USER"
 
 #### Servicio de sistema (`--system`)
 
-El paquete `.tar.gz` incluye plantillas `systemd` endurecidas en `/opt/videocloud/deploy/systemd/`. También puedes configurar una unidad de sistema `/etc/systemd/system/videocloud-server.service` apuntando a `/usr/local/bin/videocloud serve --component server --host 0.0.0.0 --port 8765` y activarla con:
+El paquete `.tar.gz` incluye plantillas `systemd` endurecidas en `/opt/videocloub/deploy/systemd/`. También puedes configurar una unidad de sistema `/etc/systemd/system/videocloub-server.service` apuntando a `/usr/local/bin/videocloub serve --component server --host 0.0.0.0 --port 8765` y activarla con:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now videocloud-server.service
+sudo systemctl enable --now videocloub-server.service
 ```
 
 ### 2.5 Abrir el puerto en el cortafuegos (UFW en Ubuntu)
@@ -189,18 +189,18 @@ ffmpeg -version
 
 ### 3.2 Paso 2: Ejecutar el instalador oficial de Windows
 
-Descarga `installer-windows/install.ps1` desde [`videocloud-release`](https://github.com/pericorl-tech/videocloud-release) o ejecuta directamente desde PowerShell:
+Descarga `installer-windows/install.ps1` desde [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release) o ejecuta directamente desde PowerShell:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pericorl-tech/videocloud-release/main/installer-windows/install.ps1" -OutFile "$env:TEMP\install-videocloud.ps1"
-powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-videocloud.ps1"
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-windows/install.ps1" -OutFile "$env:TEMP\install-videocloub.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-videocloub.ps1"
 ```
 
 El instalador:
-1. Descarga `SHA256SUMS.txt` y el paquete `videocloud-<versión>-windows-amd64.zip`.
+1. Descarga `SHA256SUMS.txt` y el paquete `videocloub-<versión>-windows-amd64.zip`.
 2. Verifica la integridad criptográfica `SHA-256`.
 3. Instala la aplicación en `%LOCALAPPDATA%\VideoCloub` (puedes cambiar la ruta pasando `-InstallDir "C:\VideoCloub"`).
-4. Comprueba que `videocloud.exe --version` responde correctamente.
+4. Comprueba que `videocloub.exe --version` responde correctamente.
 
 > [!TIP]
 > Para instalar una versión concreta: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v1.4.1`.
@@ -210,16 +210,16 @@ El instalador:
 Ejecuta en PowerShell:
 
 ```powershell
-& "$env:LOCALAPPDATA\VideoCloub\videocloud.exe" serve --component server --host 0.0.0.0 --port 8765
+& "$env:LOCALAPPDATA\VideoCloub\videocloub.exe" serve --component server --host 0.0.0.0 --port 8765
 ```
 
 La primera vez, **Windows Defender Firewall** puede preguntarte si deseas permitir el acceso de red: marca **Redes privadas** para poder acceder desde móviles, tablets o televisores de tu casa.
 
 Abre tu navegador en `http://127.0.0.1:8765`.
 
-### 3.4 Paso 4: Añadir `videocloud.exe` al `PATH` y arranque automático (opcional)
+### 3.4 Paso 4: Añadir `videocloub.exe` al `PATH` y arranque automático (opcional)
 
-- **Añadir al `PATH` del usuario** (para escribir `videocloud` en cualquier terminal):
+- **Añadir al `PATH` del usuario** (para escribir `videocloub` en cualquier terminal):
 
 ```powershell
 $vcDir = "$env:LOCALAPPDATA\VideoCloub"
@@ -232,14 +232,14 @@ if ($currentPath -notlike "*$vcDir*") {
 - **Arranque automático al iniciar sesión**:
   1. Pulsa `Win + R`, escribe `shell:startup` y pulsa **Enter**.
   2. Crea un acceso directo apuntando a:
-     `"%LOCALAPPDATA%\VideoCloub\videocloud.exe" serve --component server --host 0.0.0.0 --port 8765`
+     `"%LOCALAPPDATA%\VideoCloub\videocloub.exe" serve --component server --host 0.0.0.0 --port 8765`
   3. *(Opcional)* En Propiedades del acceso directo, selecciona **Ejecutar: Minimizada**.
 
 ---
 
 ## 4. Verificación manual de integridad y firma (Ed25519 + SHA-256)
 
-Si prefieres descargar los archivos manualmente desde [Releases](https://github.com/pericorl-tech/videocloud-release/releases), puedes verificar su autenticidad criptográfica usando la clave pública `release-public.key` incluida en `videocloud-release`:
+Si prefieres descargar los archivos manualmente desde [Releases](https://github.com/pericorl-tech/videocloub-release/releases), puedes verificar su autenticidad criptográfica usando la clave pública `release-public.key` incluida en `videocloub-release`:
 
 ### En Linux
 
@@ -255,7 +255,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 ### En Windows (PowerShell)
 
 ```powershell
-Get-FileHash .\videocloud-*-windows-amd64.zip -Algorithm SHA256
+Get-FileHash .\videocloub-*-windows-amd64.zip -Algorithm SHA256
 # Compara el hash resultante con el publicado en SHA256SUMS.txt
 ```
 
@@ -269,14 +269,14 @@ VideoCloub separa siempre el **programa** de tus **datos y archivos multimedia**
 
 | Recurso | Linux (modo usuario) | Linux (modo sistema) | Windows |
 |---|---|---|---|
-| **Programa** | `~/.local/opt/videocloud` | `/opt/videocloud` | `%LOCALAPPDATA%\VideoCloub` |
-| **Datos y BD SQLite** | `~/.local/share/videocloud` | `/var/lib/videocloud` | `%USERPROFILE%\.local\share\videocloud` (configurable vía `VIDEOCLOUD_DATA_DIR`) |
-| **Secretos y credenciales** | `${data_dir}/secrets/` (`0700`) | `/var/lib/videocloud/secrets/` (`0700`) | `${data_dir}\secrets\` |
-| **Plugins instalados (`.vcp`)** | `${data_dir}/plugins/` | `/var/lib/videocloud/plugins/` | `${data_dir}\plugins\` |
-| **Caché HLS temporal** | `~/.cache/videocloud/hls` | `/var/cache/videocloud/hls` | `%USERPROFILE%\.cache\videocloud\hls` |
+| **Programa** | `~/.local/opt/videocloub` | `/opt/videocloub` | `%LOCALAPPDATA%\VideoCloub` |
+| **Datos y BD SQLite** | `~/.local/share/videocloub` | `/var/lib/videocloub` | `%USERPROFILE%\.local\share\videocloub` (configurable vía `VIDEOCLOUB_DATA_DIR`) |
+| **Secretos y credenciales** | `${data_dir}/secrets/` (`0700`) | `/var/lib/videocloub/secrets/` (`0700`) | `${data_dir}\secrets\` |
+| **Plugins instalados (`.vcp`)** | `${data_dir}/plugins/` | `/var/lib/videocloub/plugins/` | `${data_dir}\plugins\` |
+| **Caché HLS temporal** | `~/.cache/videocloub/hls` | `/var/cache/videocloub/hls` | `%USERPROFILE%\.cache\videocloub\hls` |
 
 > [!TIP]
-> Puedes cambiar la ubicación de datos en cualquier plataforma definiendo la variable de entorno `VIDEOCLOUD_DATA_DIR` (por ejemplo, `VIDEOCLOUD_DATA_DIR=D:\VideoCloudData` en Windows o `VIDEOCLOUD_DATA_DIR=/srv/videocloud` en Linux).
+> Puedes cambiar la ubicación de datos en cualquier plataforma definiendo la variable de entorno `VIDEOCLOUB_DATA_DIR` (por ejemplo, `VIDEOCLOUB_DATA_DIR=D:\VideoCloubData` en Windows o `VIDEOCLOUB_DATA_DIR=/srv/videocloub` en Linux).
 
 ### 5.2 Puertos de red
 
@@ -291,21 +291,21 @@ VideoCloub separa siempre el **programa** de tus **datos y archivos multimedia**
 
 ### 6.1 Cómo actualizar
 
-Las actualizaciones oficiales se publican en el repositorio público **`pericorl-tech/videocloud-release`**.
+Las actualizaciones oficiales se publican en el repositorio público **`pericorl-tech/videocloub-release`**.
 
 - **Comprobar desde la interfaz web:** ve a **Ajustes → Opciones avanzadas → Estado y mantenimiento** y pulsa **Comprobar actualizaciones**.
 - **Comprobar o actualizar desde la terminal (Linux):**
   ```bash
   # Solo comprobar si hay una versión nueva
-  videocloud update --from-release --check
+  videocloub update --from-release --check
 
-  # Descargar, verificar SHA-256 y actualizar el binario (añade --system si instalaste en /opt/videocloud)
-  videocloud update --from-release
-  systemctl --user restart videocloud.service
+  # Descargar, verificar SHA-256 y actualizar el binario (añade --system si instalaste en /opt/videocloub)
+  videocloub update --from-release
+  systemctl --user restart videocloub.service
   ```
 - **O bien volver a ejecutar el instalador oficial** (Linux y Windows):
-  1. *(Recomendado)* Crea una copia de seguridad rápida desde **Ajustes → Copias de seguridad** o con `videocloud backup create --label pre-update`.
-  2. Detén el servicio (`systemctl --user stop videocloud.service` en Linux o cierra la ventana en Windows).
+  1. *(Recomendado)* Crea una copia de seguridad rápida desde **Ajustes → Copias de seguridad** o con `videocloub backup create --label pre-update`.
+  2. Detén el servicio (`systemctl --user stop videocloub.service` en Linux o cierra la ventana en Windows).
   3. Ejecuta de nuevo `install.sh` (Linux) o `install.ps1` (Windows): sustituirá únicamente el binario manteniendo intactos tu base de datos, ajustes, plugins y biblioteca.
   4. Vuelve a iniciar VideoCloub. Las migraciones de base de datos se aplican automáticamente al arrancar.
 
@@ -313,8 +313,8 @@ Las actualizaciones oficiales se publican en el repositorio público **`pericorl
 
 - **Linux (usuario):**
   ```bash
-  systemctl --user disable --now videocloud.service 2>/dev/null || true
-  rm -rf ~/.local/opt/videocloud ~/.local/bin/videocloud ~/.config/systemd/user/videocloud.service
+  systemctl --user disable --now videocloub.service 2>/dev/null || true
+  rm -rf ~/.local/opt/videocloub ~/.local/bin/videocloub ~/.config/systemd/user/videocloub.service
   ```
 - **Windows:**
   ```powershell
@@ -333,7 +333,7 @@ Las actualizaciones oficiales se publican en el repositorio público **`pericorl
 | `ffmpeg` aparece como *degradado* o no reproduce MKV/AC3 | `ffmpeg`/`ffprobe` no está instalado o no está en el `PATH` del servicio | Instala `ffmpeg` y en `systemd --user` asegúrate de incluir `Environment=PATH=...` con la ruta donde está `ffmpeg` |
 | No puedo acceder desde el móvil u otro PC | VideoCloub escucha solo en `127.0.0.1`, el firewall bloquea `8765` o la IP no está en redes de confianza | Arranca con `--host 0.0.0.0`, abre el puerto `8765/tcp` en el firewall y revisa `Redes de confianza` en **Ajustes → Opciones avanzadas** |
 | Error `403 UNTRUSTED_ORIGIN` al acceder por Tailscale/VPN | El rango CGNAT de Tailscale no está autorizado | Añade `100.64.0.0/10` en **Ajustes → Opciones avanzadas → Redes de confianza** |
-| El puerto `8765` ya está ocupado | Otro servicio utiliza ese puerto | Arranca con otro puerto, por ejemplo: `videocloud serve --port 8766` |
+| El puerto `8765` ya está ocupado | Otro servicio utiliza ese puerto | Arranca con otro puerto, por ejemplo: `videocloub serve --port 8766` |
 
 ---
 

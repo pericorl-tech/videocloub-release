@@ -85,7 +85,7 @@ En **Ajustes → Perfiles** y **Ajustes → Control parental** puedes adaptar Vi
 - **Perfiles independientes:** cada miembro de la familia mantiene su propio historial y progreso de visionado.
 - **Perfiles infantiles / restringidos:** ocultan automáticamente contenido por encima del límite de edad configurado y bloquean el acceso a ajustes administrativos y vistas de plugins no autorizadas para menores.
 - **Clasificación oficial española:** `TP` (Todos los públicos), `7`, `12`, `16`, `18`, `X` y `NR` (No recomendada/sin calificar).
-- **Protección por PIN:** cambia o verifica el PIN de desbloqueo adulto desde **Ajustes → Control parental**. Si alguna vez olvidas el PIN, puedes restablecerlo localmente desde la terminal con `videocloud profiles reset-pin`.
+- **Protección por PIN:** cambia o verifica el PIN de desbloqueo adulto desde **Ajustes → Control parental**. Si alguna vez olvidas el PIN, puedes restablecerlo localmente desde la terminal con `videocloub profiles reset-pin`.
 
 ### 3.5 Almacenamiento Híbrido Cifrado (`#/almacenamiento`)
 

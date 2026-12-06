@@ -18,14 +18,14 @@ flowchart LR
     B --> C["Validación de seguridad:<br/>1. Anti Zip-Slip (within)<br/>2. Verificación SHA256SUMS<br/>3. Esquema plugin.json"]
     C --> D["Instalación atómica en<br/>${data_dir}/plugins/&lt;plugin_id&gt;/"]
     D --> E["Carga Python (importlib)<br/>register_services(app)<br/>register_routes(router, app)"]
-    E --> F["Evento UI:<br/>videocloud:plugins-changed<br/>GET /api/v1/plugins/ui"]
+    E --> F["Evento UI:<br/>videocloub:plugins-changed<br/>GET /api/v1/plugins/ui"]
     F --> G["Inyección en vivo:<br/>Menú + Barra superior + Slots<br/>+ Pestaña en Ajustes → Plugins"]
 ```
 
 Al pulsar **Desactivar** o **Desinstalar**:
 1. El servidor invoca `plugin.shutdown()` para detener hilos, clientes o sockets abiertos.
 2. El `Router` elimina automáticamente todas las rutas etiquetadas con `plugin:<plugin_id>`.
-3. La interfaz web dispara `videocloud:plugins-changed`, ejecuta las funciones de limpieza (`cleanup`) devueltas por widgets/slots y desmonta en vivo menús, botones y paneles de ajustes sin recargar la página.
+3. La interfaz web dispara `videocloub:plugins-changed`, ejecuta las funciones de limpieza (`cleanup`) devueltas por widgets/slots y desmonta en vivo menús, botones y paneles de ajustes sin recargar la página.
 
 ---
 
@@ -140,9 +140,9 @@ Por seguridad, el endpoint `GET /api/v1/plugins/<plugin_id>/assets/<path>` confi
 
 ---
 
-## 4. Contrato Backend Python (`VideoCloudPluginPort`)
+## 4. Contrato Backend Python (`VideoCloubPluginPort`)
 
-Tu `plugin.py` debe exponer la función factoría declarada en `entrypoint`, devolviendo una instancia que implemente los tres métodos obligatorios de `VideoCloudPluginPort` y, de forma recomendada, el método opcional `health_check()` de `PluginHealthPort`:
+Tu `plugin.py` debe exponer la función factoría declarada en `entrypoint`, devolviendo una instancia que implemente los tres métodos obligatorios de `VideoCloubPluginPort` y, de forma recomendada, el método opcional `health_check()` de `PluginHealthPort`:
 
 ```python
 """Entrypoint del plugin `mi-extension`."""
@@ -151,7 +151,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from videocloud.entrypoints.http.router import Permission, Request, Response
+from videocloub.entrypoints.http.router import Permission, Request, Response
 
 
 class MiExtensionPlugin:
@@ -222,7 +222,7 @@ def create_plugin() -> MiExtensionPlugin:
    - `Permission.PUBLIC`: solo para recursos públicos sin datos sensibles.
    - `Permission.LAN_READ`: lectura segura desde redes de confianza (`trusted_networks`); nunca devuelvas credenciales ni tokens.
    - `Permission.PARENTAL_GATE`: protegido por control parental.
-   - `Permission.ADMIN_TOKEN`: **obligatorio** para toda mutación de estado, configuración o escritura (`POST`, `PATCH`, `PUT`, `DELETE`), autenticado con `X-VideoCloud-Token` o `Authorization: Bearer <token>`.
+   - `Permission.ADMIN_TOKEN`: **obligatorio** para toda mutación de estado, configuración o escritura (`POST`, `PATCH`, `PUT`, `DELETE`), autenticado con `X-VideoCloub-Token` o `Authorization: Bearer <token>`.
 4. **Salud aislada (`PluginHealthPort`):**
    - `/api/v1/system/readiness` pertenece **exclusivamente** al núcleo de VideoCloub.
    - Los plugins nunca deben alterar ni contaminar las sondas globales del núcleo; cualquier intento de registro en `app.component_registry` queda en cuarentena dentro de `PluginHealthRegistry`.
@@ -410,15 +410,15 @@ export VC_TOKEN="<tu_admin_token>"
 
 # 1. Subir e instalar un paquete .vcp en caliente
 curl -fsS -X POST "${VC_URL}/api/v1/plugins/upload" \
-  -H "X-VideoCloud-Token: ${VC_TOKEN}" \
+  -H "X-VideoCloub-Token: ${VC_TOKEN}" \
   --data-binary @dist/mi-extension.vcp
 
 # 2. Comprobar su salud aislada
 curl -fsS "${VC_URL}/api/v1/plugins/mi-extension/health"
 
 # 3. Desactivar y volver a activar para verificar hot-unload / hot-load
-curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/disable" -H "X-VideoCloud-Token: ${VC_TOKEN}"
-curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/enable"  -H "X-VideoCloud-Token: ${VC_TOKEN}"
+curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/disable" -H "X-VideoCloub-Token: ${VC_TOKEN}"
+curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/enable"  -H "X-VideoCloub-Token: ${VC_TOKEN}"
 ```
 
 ---

@@ -4,7 +4,7 @@
 
 **VideoCloub** es una plataforma autónoma de **mediateca personal y doméstica** para organizar, descubrir y reproducir tus películas y series desde cualquier dispositivo de tu red local (ordenador, móvil, tablet o Smart TV), sin suscripciones ni dependencia obligatoria de servidores externos.
 
-Este repositorio público contiene la **documentación oficial**, los **instaladores verificados** para Linux y Windows, las claves de firma (`release-public.key`) y los **artefactos binarios compilados** en [Releases](https://github.com/pericorl-tech/videocloud-release/releases). El código fuente permanece en el repositorio privado.
+Este repositorio público contiene la **documentación oficial**, los **instaladores verificados** para Linux y Windows, las claves de firma (`release-public.key`) y los **artefactos binarios compilados** en [Releases](https://github.com/pericorl-tech/videocloub-release/releases). El código fuente permanece en el repositorio privado.
 
 ---
 
@@ -36,9 +36,9 @@ Este repositorio público contiene la **documentación oficial**, los **instalad
 
 | Plataforma | Arquitectura | Artefacto |
 |---|---|---|
-| Linux (Ubuntu 22.04/24.04 LTS, Debian 12+, derivados) | `x86_64` (`amd64`) | `videocloud-<versión>-linux-amd64.tar.gz` |
-| Linux (Raspberry Pi 4/5, servidores ARM64) | `aarch64` (`arm64`) | `videocloud-<versión>-linux-arm64.tar.gz` |
-| Windows 10 / 11 | `x64` (`amd64`) | `videocloud-<versión>-windows-amd64.zip` |
+| Linux (Ubuntu 22.04/24.04 LTS, Debian 12+, derivados) | `x86_64` (`amd64`) | `videocloub-<versión>-linux-amd64.tar.gz` |
+| Linux (Raspberry Pi 4/5, servidores ARM64) | `aarch64` (`arm64`) | `videocloub-<versión>-linux-arm64.tar.gz` |
+| Windows 10 / 11 | `x64` (`amd64`) | `videocloub-<versión>-windows-amd64.zip` |
 
 ---
 
@@ -53,7 +53,7 @@ sudo apt update && sudo apt install -y ffmpeg curl
 # 2. Instalar VideoCloub (modo usuario, sin root)
 bash installer-linux/install.sh
 
-# O en modo sistema (/opt/videocloud):
+# O en modo sistema (/opt/videocloub):
 # sudo bash installer-linux/install.sh --system
 ```
 
