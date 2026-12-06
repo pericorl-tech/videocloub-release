@@ -1,19 +1,21 @@
-# VideoCloud · Distribución Oficial
+# VideoCloub · Distribución Oficial
 
-**VideoCloud** es una plataforma autónoma de **mediateca personal y doméstica** para organizar, descubrir y reproducir tus películas y series desde cualquier dispositivo de tu red local (ordenador, móvil, tablet o Smart TV), sin suscripciones ni dependencia obligatoria de servidores externos.
+> **Web oficial:** [https://videocloub.com](https://videocloub.com)
+
+**VideoCloub** es una plataforma autónoma de **mediateca personal y doméstica** para organizar, descubrir y reproducir tus películas y series desde cualquier dispositivo de tu red local (ordenador, móvil, tablet o Smart TV), sin suscripciones ni dependencia obligatoria de servidores externos.
 
 Este repositorio público contiene la **documentación oficial**, los **instaladores verificados** para Linux y Windows, las claves de firma (`release-public.key`) y los **artefactos binarios compilados** en [Releases](https://github.com/pericorl-tech/videocloud-release/releases). El código fuente permanece en el repositorio privado.
 
 ---
 
-## ¿Qué es VideoCloud y para qué sirve?
+## ¿Qué es VideoCloub y para qué sirve?
 
 - **Tu mediateca privada 24/7:** centraliza tus carpetas locales de películas y series, identifica temporadas/episodios y reproduce en navegadores y Smart TVs sin recodificar el vídeo (`-c:v copy`).
 - **Descubrimiento editorial en España (`es_ES`):** escaparate por plataformas de streaming con fichas enriquecidas y clasificación oficial por edades (`TP`, `7`, `12`, `16`, `18`, `X`, `NR`).
 - **Perfiles y control parental por PIN:** historial de visionado independiente por persona y perfiles infantiles seguros.
 - **Almacenamiento híbrido cifrado (opcional):** amplía tu capacidad conectando Google Drive, OneDrive, MEGA, S3 o WebDAV con cifrado local `AES-256-CTR + HKDF-SHA256`, cuota controlada y frase de recuperación **BIP-39 (24 palabras)**.
 - **Verificación acústica de idioma e IA (opcional):** confirma automáticamente la variedad de audio (`es-ES` / `es-419`) y desempata fichas usando proveedores en nube o locales (`Ollama`).
-- **Extensible mediante plugins de terceros (`.vcp`):** el núcleo es ligero y estrictamente personal, pero **las posibilidades de VideoCloud se amplían enormemente instalando plugins externos** (oficiales o de la comunidad) arrastrando un archivo `.vcp` en **Ajustes → Plugins**, sin consola ni reinicio.
+- **Extensible mediante plugins de terceros (`.vcp`):** el núcleo es ligero y estrictamente personal, pero **las posibilidades de VideoCloub se amplían enormemente instalando plugins externos** (oficiales o de la comunidad) arrastrando un archivo `.vcp` en **Ajustes → Plugins**, sin consola ni reinicio.
 
 ---
 
@@ -48,7 +50,7 @@ Este repositorio público contiene la **documentación oficial**, los **instalad
 # 1. Instalar ffmpeg (recomendado)
 sudo apt update && sudo apt install -y ffmpeg curl
 
-# 2. Instalar VideoCloud (modo usuario, sin root)
+# 2. Instalar VideoCloub (modo usuario, sin root)
 bash installer-linux/install.sh
 
 # O en modo sistema (/opt/videocloud):
@@ -61,7 +63,7 @@ bash installer-linux/install.sh
 # 1. Instalar ffmpeg (recomendado)
 winget install --id Gyan.FFmpeg -e
 
-# 2. Instalar VideoCloud en %LOCALAPPDATA%\VideoCloud
+# 2. Instalar VideoCloub en %LOCALAPPDATA%\VideoCloub
 powershell -ExecutionPolicy Bypass -File .\installer-windows\install.ps1
 ```
 
@@ -84,5 +86,5 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ## Plugins de terceros
 
-VideoCloud admite extensiones externas en formato `.vcp` que pueden instalarse directamente desde **Ajustes → Plugins**.
-Si quieres crear tu propio plugin para VideoCloud, consulta la **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](docs/desarrollo-plugins.md)**.
+VideoCloub admite extensiones externas en formato `.vcp` que pueden instalarse directamente desde **Ajustes → Plugins**.
+Si quieres crear tu propio plugin para VideoCloub, consulta la **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](docs/desarrollo-plugins.md)**.

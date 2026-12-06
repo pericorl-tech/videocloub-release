@@ -1,14 +1,14 @@
-# Guía Técnica de Desarrollo e Integración de Plugins de VideoCloud (`.vcp`)
+# Guía Técnica de Desarrollo e Integración de Plugins de VideoCloub (`.vcp`)
 
-> **Audiencia:** Desarrolladores de extensiones backend/frontend para VideoCloud (`v1.4.x`).
-> **Formato estándar:** Paquete **`.vcp`** (*VideoCloud Plugin Package* — archivo ZIP con manifiesto `plugin.json` e integridad `SHA256SUMS`).
+> **Audiencia:** Desarrolladores de extensiones backend/frontend para VideoCloub (`v1.4.x`).
+> **Formato estándar:** Paquete **`.vcp`** (*VideoCloub Plugin Package* — archivo ZIP con manifiesto `plugin.json` e integridad `SHA256SUMS`).
 > **Instalación:** 100 % desatendida desde **Ajustes → Plugins** (arrastrar y soltar `.vcp` o `.zip`, sin consola ni reinicio del servidor) o vía API HTTP.
 
 ---
 
 ## 1. Arquitectura del Motor de Plugins
 
-VideoCloud mantiene un núcleo estrictamente personal y doméstico (mediateca local/híbrida cifrada, reproducción directa/HLS/DLNA, catálogo editorial, control parental, verificación de audio e identificación de fichas con IA). Cualquier funcionalidad adicional —nuevas vistas, integraciones externas, automatizaciones, redes privadas o acciones sobre fichas— se desarrolla e integra como un **plugin externo aislado**.
+VideoCloub mantiene un núcleo estrictamente personal y doméstico (mediateca local/híbrida cifrada, reproducción directa/HLS/DLNA, catálogo editorial, control parental, verificación de audio e identificación de fichas con IA). Cualquier funcionalidad adicional —nuevas vistas, integraciones externas, automatizaciones, redes privadas o acciones sobre fichas— se desarrolla e integra como un **plugin externo aislado**.
 
 ### 1.1 Ciclo de vida en caliente (*Hot-Load* / *Hot-Unload*)
 
@@ -82,7 +82,7 @@ Por seguridad, el endpoint `GET /api/v1/plugins/<plugin_id>/assets/<path>` confi
 ```json
 {
   "plugin_id": "mi-extension",
-  "name": "Mi Extensión para VideoCloud",
+  "name": "Mi Extensión para VideoCloub",
   "version": "1.0.0",
   "description": "Añade un panel personalizado y acciones rápidas dentro de las fichas de obra.",
   "author": "tu-usuario-o-equipo",
@@ -224,9 +224,9 @@ def create_plugin() -> MiExtensionPlugin:
    - `Permission.PARENTAL_GATE`: protegido por control parental.
    - `Permission.ADMIN_TOKEN`: **obligatorio** para toda mutación de estado, configuración o escritura (`POST`, `PATCH`, `PUT`, `DELETE`), autenticado con `X-VideoCloud-Token` o `Authorization: Bearer <token>`.
 4. **Salud aislada (`PluginHealthPort`):**
-   - `/api/v1/system/readiness` pertenece **exclusivamente** al núcleo de VideoCloud.
+   - `/api/v1/system/readiness` pertenece **exclusivamente** al núcleo de VideoCloub.
    - Los plugins nunca deben alterar ni contaminar las sondas globales del núcleo; cualquier intento de registro en `app.component_registry` queda en cuarentena dentro de `PluginHealthRegistry`.
-   - Expón tu salud mediante `health_check()`; VideoCloud la publicará automáticamente en `GET /api/v1/plugins/<plugin_id>/health` y la mostrará en la tarjeta del plugin en **Ajustes → Plugins** y en sus páginas `#/plugin/<id>/<page>`.
+   - Expón tu salud mediante `health_check()`; VideoCloub la publicará automáticamente en `GET /api/v1/plugins/<plugin_id>/health` y la mostrará en la tarjeta del plugin en **Ajustes → Plugins** y en sus páginas `#/plugin/<id>/<page>`.
 5. **Persistencia aislada:** guarda tu configuración, caché o base de datos propia dentro de `${data_dir}/plugins/<plugin_id>/` (derivado de `app.config_manager.current().layout.data_dir`). No modifiques el esquema SQLite del núcleo ni escribas fuera de tu directorio.
 6. **Cierre limpio (`shutdown`):** si tu plugin lanza hilos (`threading.Thread`), temporizadores o subprocesos, deténlos con `timeout` acotado dentro de `shutdown()` para permitir recargas en caliente sin fugas de memoria.
 
@@ -234,7 +234,7 @@ def create_plugin() -> MiExtensionPlugin:
 
 ## 5. Contrato Frontend Web (`assets/plugin-ui.js`)
 
-VideoCloud es una SPA moderna **sin bundler y sin dependencias externas**, basada en **ES Modules nativos (`ES2022`)**. Tu archivo `assets/plugin-ui.js` se carga dinámicamente desde `/api/v1/plugins/<plugin_id>/assets/plugin-ui.js`.
+VideoCloub es una SPA moderna **sin bundler y sin dependencias externas**, basada en **ES Modules nativos (`ES2022`)**. Tu archivo `assets/plugin-ui.js` se carga dinámicamente desde `/api/v1/plugins/<plugin_id>/assets/plugin-ui.js`.
 
 ### 5.1 Funciones exportables
 
@@ -356,7 +356,7 @@ Los plugins pueden inyectar controles dentro de las vistas del núcleo declarand
 
 ## 6. Sistema de Diseño Oficial («Lima Nocturna») y Accesibilidad
 
-Para que tu plugin se integre visualmente como parte nativa de VideoCloud, utiliza siempre los **tokens CSS** del núcleo en lugar de colores fijos:
+Para que tu plugin se integre visualmente como parte nativa de VideoCloub, utiliza siempre los **tokens CSS** del núcleo en lugar de colores fijos:
 
 ### 6.1 Paleta de colores principal
 
