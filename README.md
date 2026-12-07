@@ -88,3 +88,11 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 VideoCloub admite extensiones externas en formato `.vcp` que pueden instalarse directamente desde **Ajustes → Plugins**.
 Si quieres crear tu propio plugin para VideoCloub, consulta la **[Guía Técnica de Desarrollo de Plugins (`.vcp`)](docs/desarrollo-plugins.md)**.
+
+---
+
+## Contacto y soporte
+
+- **Web oficial:** [https://videocloub.com](https://videocloub.com)
+- **Soporte general:** `contact@videocloub.com`
+- **Privacidad y asuntos legales:** `legal@videocloub.com`
