@@ -1,0 +1,47 @@
+THIRD-PARTY OPEN-SOURCE SOFTWARE NOTICES — VideoCloub
+=====================================================
+
+VideoCloub is proprietary software (see LICENSE). It incorporates or
+interoperates with the following third-party open-source components, each
+governed by its respective license terms:
+
+1. Python (CPython Runtime)
+   - Website: https://www.python.org/
+   - License: Python Software Foundation License Version 2 (PSF-2.0)
+   - License URL: https://docs.python.org/3/license.html
+
+2. cryptography (Python Cryptographic Authority)
+   - Website: https://cryptography.io/
+   - License: Dual-licensed under Apache License 2.0 or BSD-3-Clause
+   - License URL: https://github.com/pyca/cryptography/blob/main/LICENSE
+
+3. OpenSSL (used via Python ssl / cryptography)
+   - Website: https://www.openssl.org/
+   - License: Apache License 2.0
+   - License URL: https://www.openssl.org/source/license.html
+
+4. hls.js (HTML5 HTTP Live Streaming client)
+   - Website: https://github.com/video-dev/hls.js
+   - License: Apache License 2.0
+   - License URL: https://github.com/video-dev/hls.js/blob/master/LICENSE
+
+5. SQLite (embedded database engine via Python sqlite3)
+   - Website: https://www.sqlite.org/
+   - License: Public Domain
+   - License URL: https://www.sqlite.org/copyright.html
+
+External Optional System Tools (NOT bundled inside VideoCloub binaries; invoked
+only as independent system processes if installed by the user):
+
+6. FFmpeg / FFprobe
+   - Website: https://ffmpeg.org/
+   - License: GNU LGPL v2.1+ / GNU GPL v2+ (depending on system build)
+   - License URL: https://ffmpeg.org/legal.html
+
+7. rclone (optional legacy storage backend)
+   - Website: https://rclone.org/
+   - License: MIT License
+   - License URL: https://github.com/rclone/rclone/blob/master/COPYING
+
+For any third-party attribution or compliance inquiry, please contact:
+legal@videocloub.com

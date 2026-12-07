@@ -1,0 +1,100 @@
+VideoCloub End-User License Agreement (EULA)
+Copyright (c) 2026 VideoCloub Project (https://videocloub.com). All Rights Reserved.
+
+===============================================================================
+ENGLISH VERSION
+===============================================================================
+
+1. OWNERSHIP & PROPRIETARY LICENSE
+VideoCloub (including its source code, compiled binaries, installers, visual
+assets, user interface, and the "VideoCloub" name and logo) is proprietary
+software owned by the VideoCloub Project. All rights not expressly granted in
+this agreement are reserved.
+
+2. FREE PERSONAL & HOME USE GRANT
+Subject to your compliance with this License, you are granted a non-exclusive,
+non-transferable, revocable, royalty-free license to download, install, and run
+official, unmodified VideoCloub binaries on your own personal computers, home
+servers, NAS devices, or Raspberry Pi devices strictly for personal,
+non-commercial home use.
+
+3. RESTRICTIONS
+Except where expressly permitted by applicable law or by a separate written
+commercial agreement with the VideoCloub Project, you may NOT:
+  a) Redistribute, sell, rent, lease, sublicense, or mirror VideoCloub binaries
+     (modified or unmodified) as part of a commercial product, managed hosting
+     service, or Software-as-a-Service (SaaS) offering;
+  b) Modify, patch, decompile, disassemble, or reverse-engineer VideoCloub
+     binaries to bypass signature verification, security controls, or
+     monetization mechanisms;
+  c) Remove or obscure any copyright, trademark, or license notices;
+  d) Use the "VideoCloub" name, logo, or branding to imply official endorsement
+     of third-party forks, plugins, or services.
+
+4. PLUGIN SDK & DOCUMENTATION EXCEPTION (MIT LICENSE)
+To encourage a healthy third-party ecosystem, the public VideoCloub Plugin
+(.vcp) specification, technical interface contracts, and official plugin code
+examples published in the VideoCloub documentation are licensed under the MIT
+License. Independent developers may create, distribute, and license their own
+.vcp plugins freely, provided they do not misrepresent them as official
+VideoCloub releases.
+
+5. THIRD-PARTY OPEN-SOURCE SOFTWARE
+VideoCloub incorporates or interoperates with third-party open-source
+components governed by their own respective licenses. See the accompanying
+THIRD_PARTY_LICENSES.txt file for full attributions and license notices.
+
+6. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+VIDEOCLOUB IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+7. COMMERCIAL LICENSING & LEGAL CONTACT
+For commercial licensing inquiries or legal notices, contact:
+legal@videocloub.com · https://videocloub.com/terminos/
+
+===============================================================================
+VERSIÓN EN ESPAÑOL (RESUMEN VINCULANTE)
+===============================================================================
+
+1. PROPIEDAD Y LICENCIA PROPIETARIA
+VideoCloub (incluyendo su código fuente, binarios compilados, instaladores,
+elementos gráficos, interfaz y la marca y logotipo «VideoCloub») es software
+propietario titularidad del Proyecto VideoCloub. Todos los derechos no
+concedidos expresamente quedan reservados.
+
+2. LICENCIA GRATUITA DE USO PERSONAL Y DOMÉSTICO
+Se concede al usuario una licencia no exclusiva, intransferible, revocable y
+gratuita para descargar, instalar y ejecutar los binarios oficiales no
+modificados de VideoCloub en sus propios ordenadores, servidores domésticos,
+NAS o Raspberry Pi exclusivamente para uso personal y no comercial.
+
+3. RESTRICCIONES
+Salvo autorización expresa por escrito del Proyecto VideoCloub, NO está
+permitido:
+  a) Redistribuir, vender, alquilar, sublicenciar o explotar VideoCloub como
+     producto comercial, alojamiento gestionado o servicio SaaS;
+  b) Modificar, parchear, descompilar o aplicar ingeniería inversa sobre los
+     binarios para eludir la verificación de firmas, controles de seguridad o
+     mecanismos de monetización;
+  c) Eliminar u ocultar avisos de derechos de autor, marca o licencia;
+  d) Utilizar el nombre o logotipo «VideoCloub» para sugerir aval oficial en
+     servicios o plugins de terceros.
+
+4. EXCEPCIÓN PARA EL SDK Y EJEMPLOS DE PLUGINS (.vcp) — LICENCIA MIT
+La especificación pública de plugins (.vcp), los contratos técnicos de interfaz
+y los ejemplos de código publicados en la documentación de desarrollo de
+VideoCloub se ofrecen bajo licencia MIT, permitiendo a terceros crear y
+distribuir sus propios plugins libremente.
+
+5. SOFTWARE DE TERCEROS
+VideoCloub incluye o interactúa con componentes de código abierto de terceros
+sujetos a sus propias licencias. Consulta el archivo THIRD_PARTY_LICENSES.txt
+para ver los avisos y atribuciones completas.
+
+6. EXENCIÓN DE GARANTÍAS Y CONTACTO
+VideoCloub se ofrece «tal cual» (as is), sin garantías implícitas ni
+responsabilidad por daños derivados de su uso. Para licencias comerciales o
+avisos legales: legal@videocloub.com · https://videocloub.com/terminos/
