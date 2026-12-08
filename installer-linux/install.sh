@@ -1,100 +1,493 @@
 #!/usr/bin/env bash
+# ============================================================================
+# VideoCloub · Instalador interactivo para Ubuntu, Debian, Raspberry Pi OS y Linux
+#
+# Características:
+#   - Autodetecta arquitectura (amd64 / arm64) y entorno (Escritorio vs Servidor).
+#   - Asistente interactivo claro y configurable (o modo desatendido con --yes).
+#   - Verificación criptográfica SHA-256 obligatoria de la release oficial.
+#   - Modo Escritorio: crea lanzador de aplicación (.desktop + icono) para abrir
+#     VideoCloub en su propia ventana de aplicación (`videocloub desktop`).
+#   - Configuración opcional de servicio systemd (24/7), puerto, acceso LAN,
+#     cortafuegos UFW e instalación de ffmpeg.
+#
+# Uso:
+#   bash deploy/install-linux.sh
+#   bash deploy/install-linux.sh --yes --desktop --port 8765
+#   sudo bash deploy/install-linux.sh --yes --system --server --host 0.0.0.0
+# ============================================================================
+
 set -euo pipefail
 
-REPO="pericorl-tech/videocloub-release"
-MODE="user"
-VERSION="latest"
+REPO="${VIDEOCLOUB_RELEASE_REPO:-pericorl-tech/videocloub-release}"
+VERSION=""
+NON_INTERACTIVE=0
 
-while [ "$#" -gt 0 ]; do
+# Valores que el asistente puede ajustar o recibir por flags
+INSTALL_SCOPE=""      # user | system
+PROFILE=""            # desktop | server
+BIND_HOST=""          # 0.0.0.0 | 127.0.0.1
+PORT=""               # 8765
+ENABLE_SYSTEMD=""     # yes | no
+ENABLE_LINGER=""      # yes | no
+INSTALL_APP_MENU=""   # yes | no
+CREATE_DESKTOP_ICON="" # yes | no
+INSTALL_FFMPEG=""     # yes | no
+CONFIGURE_UFW=""      # yes | no
+
+usage() {
+  cat <<'EOF'
+Instalador oficial de VideoCloub para Linux (Ubuntu / Debian / Raspberry Pi OS)
+
+Opciones:
+  --version <vX.Y.Z>    Instalar una versión específica (por defecto: última release)
+  --user                Instalar en modo usuario (~/.local/opt/videocloub, sin sudo)
+  --system              Instalar en modo sistema (/opt/videocloub, requiere sudo/root)
+  --desktop             Perfil Escritorio (crea ventana de aplicación y lanzador .desktop)
+  --server              Perfil Servidor / Headless (sin lanzador gráfico)
+  --host <ip>           Interfaz HTTP de escucha (por defecto: 0.0.0.0)
+  --port <puerto>       Puerto HTTP (por defecto: 8765)
+  --with-systemd        Activar servicio automático systemd
+  --no-systemd          No configurar servicio systemd
+  --desktop-icon        Crear también acceso directo en el Escritorio (modo --desktop)
+  --yes, -y             Modo no interactivo (acepta opciones detectadas/indicadas)
+  -h, --help            Muestra esta ayuda
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
   case "$1" in
-    --system) MODE="system"; shift ;;
-    --user) MODE="user"; shift ;;
-    --version) VERSION="${2:?falta versión}"; shift 2 ;;
-    -h|--help)
-      echo "Uso: $0 [--user|--system] [--version vX.Y.Z]"
-      exit 0
-      ;;
-    *) echo "Opción desconocida: $1" >&2; exit 2 ;;
+    --version) VERSION="${2:?Falta valor para --version}"; shift 2 ;;
+    --user) INSTALL_SCOPE="user"; shift ;;
+    --system) INSTALL_SCOPE="system"; shift ;;
+    --desktop) PROFILE="desktop"; shift ;;
+    --server) PROFILE="server"; shift ;;
+    --host) BIND_HOST="${2:?Falta valor para --host}"; shift 2 ;;
+    --port) PORT="${2:?Falta valor para --port}"; shift 2 ;;
+    --with-systemd) ENABLE_SYSTEMD="yes"; shift ;;
+    --no-systemd) ENABLE_SYSTEMD="no"; shift ;;
+    --desktop-icon) CREATE_DESKTOP_ICON="yes"; shift ;;
+    --yes|-y) NON_INTERACTIVE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Opción desconocida: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
-case "$(uname -m)" in
-  x86_64|amd64) ARCH="amd64" ;;
-  aarch64|arm64) ARCH="arm64" ;;
-  *) echo "Arquitectura no soportada: $(uname -m)" >&2; exit 1 ;;
-esac
+# ---------------------------------------------------------------------------
+# Utilidades de terminal y autodetección
+# ---------------------------------------------------------------------------
+has_tty() {
+  [[ -t 0 ]] || [[ -r /dev/tty ]]
+}
 
-if [ "${MODE}" = "system" ]; then
-  if [ "$(id -u)" -ne 0 ]; then
-    echo "El modo --system requiere ejecutarse como root (sudo)." >&2
-    exit 1
+read_prompt() {
+  local prompt="$1"
+  local var=""
+  if [[ -t 0 ]]; then
+    read -r -p "$prompt" var || true
+  elif [[ -r /dev/tty ]]; then
+    read -r -p "$prompt" var </dev/tty || true
   fi
-  INSTALL_DIR="/opt/videocloub"
-  BIN_LINK="/usr/local/bin/videocloub"
-else
-  INSTALL_DIR="${HOME}/.local/opt/videocloub"
-  BIN_LINK="${HOME}/.local/bin/videocloub"
-fi
+  printf '%s' "$var"
+}
 
-if [ "${VERSION}" = "latest" ]; then
-  BASE_URL="https://github.com/${REPO}/releases/latest/download"
-else
-  BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
-fi
-
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "${TMP_DIR}"' EXIT
-
-echo "Descargando manifiesto y checksums desde ${BASE_URL}..."
-curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
-
-RELEASE_PUBKEY_PEM='-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAeR+8mOgW/L/KEp2A/6Rs53y3wOrQg2QdPc3JL93V/O0=
------END PUBLIC KEY-----'
-
-if command -v openssl >/dev/null 2>&1; then
-  if curl -fsSL "${BASE_URL}/SHA256SUMS.txt.sig" -o "${TMP_DIR}/SHA256SUMS.txt.sig" 2>/dev/null; then
-    printf '%s\n' "${RELEASE_PUBKEY_PEM}" > "${TMP_DIR}/release-public.key"
-    base64 -d "${TMP_DIR}/SHA256SUMS.txt.sig" > "${TMP_DIR}/SHA256SUMS.sig.bin"
-    echo "Verificando firma criptográfica Ed25519 de SHA256SUMS.txt..."
-    if ! openssl pkeyutl -verify -pubin -inkey "${TMP_DIR}/release-public.key" -rawin \
-      -in "${TMP_DIR}/SHA256SUMS.txt" -sigfile "${TMP_DIR}/SHA256SUMS.sig.bin" >/dev/null 2>&1; then
-      echo "ERROR DE SEGURIDAD: La firma Ed25519 de SHA256SUMS.txt no es válida." >&2
-      exit 1
+ask_yes_no() {
+  local question="$1"
+  local default_ans="$2" # yes | no
+  if [[ "$NON_INTERACTIVE" -eq 1 ]] || ! has_tty; then
+    printf '%s' "$default_ans"
+    return 0
+  fi
+  local hint="[S/n]"
+  [[ "$default_ans" == "no" ]] && hint="[s/N]"
+  while true; do
+    local ans
+    ans="$(read_prompt "  ${question} ${hint}: ")"
+    ans="${ans,,}"
+    if [[ -z "$ans" ]]; then
+      printf '%s' "$default_ans"
+      return 0
     fi
-    echo "Firma Ed25519 verificada correctamente."
+    case "$ans" in
+      s|si|sí|y|yes) printf 'yes'; return 0 ;;
+      n|no) printf 'no'; return 0 ;;
+      *) echo "    Responde 's' (sí) o 'n' (no)." >&2 ;;
+    esac
+  done
+}
+
+ask_value() {
+  local question="$1"
+  local default_val="$2"
+  if [[ "$NON_INTERACTIVE" -eq 1 ]] || ! has_tty; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  local ans
+  ans="$(read_prompt "  ${question} [${default_val}]: ")"
+  if [[ -z "$ans" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$ans"
+  fi
+}
+
+detect_arch() {
+  local machine
+  machine="$(uname -m)"
+  case "$machine" in
+    x86_64|amd64) echo "amd64" ;;
+    aarch64|arm64) echo "arm64" ;;
+    *)
+      echo "Error: arquitectura no soportada ($machine). Se requiere amd64 o arm64 (64 bits)." >&2
+      exit 1
+      ;;
+  esac
+}
+
+detect_desktop_env() {
+  # Devuelve "desktop" si detecta entorno gráfico local, o "server" en caso contrario
+  local is_ssh=0
+  [[ -n "${SSH_CONNECTION:-}" || -n "${SSH_TTY:-}" ]] && is_ssh=1
+
+  if [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; then
+    echo "desktop"
+    return 0
+  fi
+  if [[ -n "${XDG_CURRENT_DESKTOP:-}" || -n "${DESKTOP_SESSION:-}" ]] && [[ "$is_ssh" -eq 0 ]]; then
+    echo "desktop"
+    return 0
+  fi
+  if [[ "$is_ssh" -eq 0 ]]; then
+    for wm in gnome-shell plasmashell xfce4-session cinnamon mate-session sway hyprland; do
+      if command -v "$wm" >/dev/null 2>&1; then
+        echo "desktop"
+        return 0
+      fi
+    done
+  fi
+  echo "server"
+}
+
+run_as_root() {
+  if [[ "$(id -u)" -eq 0 ]]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    echo "Error: se necesitan permisos de administrador (root/sudo) para: $*" >&2
+    exit 1
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Comprobación de requisitos básicos
+# ---------------------------------------------------------------------------
+for tool in curl tar sha256sum; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Error: falta la herramienta requerida '$tool'. Instálala con: sudo apt update && sudo apt install -y curl tar coreutils" >&2
+    exit 1
+  fi
+done
+
+ARCH="$(detect_arch)"
+DETECTED_PROFILE="$(detect_desktop_env)"
+HAS_FFMPEG=0
+command -v ffmpeg >/dev/null 2>&1 && HAS_FFMPEG=1
+HAS_SYSTEMD=0
+command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]] && HAS_SYSTEMD=1
+HAS_UFW=0
+if command -v ufw >/dev/null 2>&1; then
+  if ufw status 2>/dev/null | grep -qi "Status: active"; then
+    HAS_UFW=1
   fi
 fi
 
-FILENAME="$(awk "/linux-${ARCH}\\.tar\\.gz$/ {print \$2; exit}" "${TMP_DIR}/SHA256SUMS.txt")"
-if [ -z "${FILENAME}" ]; then
-  echo "No se encontró paquete linux-${ARCH} en SHA256SUMS.txt" >&2
-  exit 1
+echo ""
+echo "=================================================================="
+echo "  VideoCloub · Instalador para Linux (${ARCH})"
+echo "=================================================================="
+echo "  Entorno detectado : $([[ "$DETECTED_PROFILE" == "desktop" ]] && echo "Escritorio (${XDG_CURRENT_DESKTOP:-GUI})" || echo "Servidor / Headless")"
+echo "  FFmpeg            : $([[ "$HAS_FFMPEG" -eq 1 ]] && echo "Instalado" || echo "No detectado")"
+echo "  systemd           : $([[ "$HAS_SYSTEMD" -eq 1 ]] && echo "Disponible" || echo "No disponible")"
+echo "=================================================================="
+echo ""
+
+# ---------------------------------------------------------------------------
+# Asistente interactivo de configuración
+# ---------------------------------------------------------------------------
+if [[ -z "$PROFILE" ]]; then
+  if [[ "$NON_INTERACTIVE" -eq 1 ]] || ! has_tty; then
+    PROFILE="$DETECTED_PROFILE"
+  else
+    echo "1) Tipo de equipo / experiencia:"
+    echo "   [1] Escritorio (añade icono en Menú de Aplicaciones y abre en ventana propia)"
+    echo "   [2] Servidor / Headless (solo servicio web en red, sin lanzador gráfico)"
+    default_choice="$([[ "$DETECTED_PROFILE" == "desktop" ]] && echo "1" || echo "2")"
+    choice="$(ask_value "Elige perfil (1 o 2)" "$default_choice")"
+    if [[ "$choice" == "1" ]]; then
+      PROFILE="desktop"
+    else
+      PROFILE="server"
+    fi
+    echo ""
+  fi
 fi
-case "${FILENAME}" in
-  *[!A-Za-z0-9._-]*|*/*|*..*)
-    echo "Nombre de archivo inválido en SHA256SUMS.txt: ${FILENAME}" >&2
+
+if [[ -z "$INSTALL_SCOPE" ]]; then
+  default_scope="$([[ "$(id -u)" -eq 0 ]] && echo "system" || echo "user")"
+  if [[ "$NON_INTERACTIVE" -eq 1 ]] || ! has_tty; then
+    INSTALL_SCOPE="$default_scope"
+  else
+    echo "2) Ámbito de instalación:"
+    echo "   [1] Usuario actual (~/.local/opt/videocloub, sin sudo — recomendado en escritorio)"
+    echo "   [2] Sistema (/opt/videocloub, para todos los usuarios — recomendado en servidores)"
+    default_scope_num="$([[ "$default_scope" == "system" ]] && echo "2" || echo "1")"
+    scope_choice="$(ask_value "Elige ámbito (1 o 2)" "$default_scope_num")"
+    if [[ "$scope_choice" == "2" ]]; then
+      INSTALL_SCOPE="system"
+    else
+      INSTALL_SCOPE="user"
+    fi
+    echo ""
+  fi
+fi
+
+if [[ -z "$PORT" ]]; then
+  PORT="$(ask_value "3) Puerto HTTP de VideoCloub" "8765")"
+fi
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
+  echo "Error: puerto inválido '$PORT' (debe estar entre 1 y 65535)." >&2
+  exit 2
+fi
+
+if [[ -z "$BIND_HOST" ]]; then
+  lan_access="$(ask_yes_no "¿Permitir acceso desde otros dispositivos de tu red local (móvil, TV, tablet)?" "yes")"
+  if [[ "$lan_access" == "yes" ]]; then
+    BIND_HOST="0.0.0.0"
+  else
+    BIND_HOST="127.0.0.1"
+  fi
+fi
+
+if [[ -z "$ENABLE_SYSTEMD" ]]; then
+  if [[ "$HAS_SYSTEMD" -eq 1 ]]; then
+    ENABLE_SYSTEMD="$(ask_yes_no "¿Configurar inicio automático en segundo plano con systemd?" "yes")"
+  else
+    ENABLE_SYSTEMD="no"
+  fi
+fi
+
+if [[ "$ENABLE_SYSTEMD" == "yes" && "$INSTALL_SCOPE" == "user" && -z "$ENABLE_LINGER" ]]; then
+  default_linger="$([[ "$PROFILE" == "server" ]] && echo "yes" || echo "no")"
+  ENABLE_LINGER="$(ask_yes_no "¿Mantener el servidor activo 24/7 aunque cierres sesión (loginctl enable-linger)?" "$default_linger")"
+fi
+
+if [[ "$PROFILE" == "desktop" ]]; then
+  if [[ -z "$INSTALL_APP_MENU" ]]; then
+    INSTALL_APP_MENU="$(ask_yes_no "¿Crear lanzador en el Menú de Aplicaciones para abrir VideoCloub como ventana de app?" "yes")"
+  fi
+  if [[ "$INSTALL_APP_MENU" == "yes" && "$INSTALL_SCOPE" == "user" && -z "$CREATE_DESKTOP_ICON" ]]; then
+    CREATE_DESKTOP_ICON="$(ask_yes_no "¿Crear también un acceso directo en el Escritorio?" "yes")"
+  fi
+else
+  INSTALL_APP_MENU="no"
+  CREATE_DESKTOP_ICON="no"
+fi
+
+if [[ "$HAS_FFMPEG" -eq 0 && -z "$INSTALL_FFMPEG" ]]; then
+  if command -v apt-get >/dev/null 2>&1; then
+    INSTALL_FFMPEG="$(ask_yes_no "FFmpeg no está instalado (necesario para vídeo HLS/subtítulos). ¿Instalarlo con apt?" "yes")"
+  else
+    INSTALL_FFMPEG="no"
+  fi
+fi
+
+if [[ "$HAS_UFW" -eq 1 && "$BIND_HOST" == "0.0.0.0" && -z "$CONFIGURE_UFW" ]]; then
+  CONFIGURE_UFW="$(ask_yes_no "Se detectó el cortafuegos UFW activo. ¿Abrir el puerto ${PORT}/tcp para tu red local?" "yes")"
+fi
+
+echo ""
+echo "Resumen de instalación:"
+echo "  - Perfil           : ${PROFILE}"
+echo "  - Ámbito           : ${INSTALL_SCOPE}"
+echo "  - Dirección/Puerto : ${BIND_HOST}:${PORT}"
+echo "  - Inicio systemd   : ${ENABLE_SYSTEMD}"
+if [[ "$PROFILE" == "desktop" ]]; then
+  echo "  - Ventana de app   : Menú=${INSTALL_APP_MENU}, Escritorio=${CREATE_DESKTOP_ICON:-no}"
+fi
+echo ""
+
+# ---------------------------------------------------------------------------
+# Instalación opcional de FFmpeg
+# ---------------------------------------------------------------------------
+if [[ "${INSTALL_FFMPEG:-no}" == "yes" ]]; then
+  echo "-> Instalando FFmpeg..."
+  run_as_root apt-get update -qq
+  run_as_root apt-get install -y ffmpeg
+fi
+
+# ---------------------------------------------------------------------------
+# Descarga y verificación SHA-256 del paquete oficial
+# ---------------------------------------------------------------------------
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+if [[ -z "$VERSION" ]]; then
+  echo "-> Consultando última versión disponible en ${REPO}..."
+  MANIFEST_URL="https://github.com/${REPO}/releases/latest/download/manifest-latest.json"
+  curl -fsSL "$MANIFEST_URL" -o "${TMP_DIR}/manifest.json"
+  VERSION="$(grep -oE '"tag"[[:space:]]*:[[:space:]]*"[^"]+"' "${TMP_DIR}/manifest.json" | head -n 1 | cut -d'"' -f4)"
+  if [[ -z "$VERSION" ]]; then
+    echo "Error: no se pudo determinar la última versión desde ${MANIFEST_URL}." >&2
     exit 1
-    ;;
-esac
+  fi
+fi
 
-echo "Descargando ${FILENAME}..."
-curl -fsSL "${BASE_URL}/${FILENAME}" -o "${TMP_DIR}/${FILENAME}"
+BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+VER_NO_V="${VERSION#v}"
+ARCHIVE_NAME="videocloub-${VER_NO_V}-linux-${ARCH}.tar.gz"
 
-echo "Verificando SHA-256..."
+echo "-> Descargando SHA256SUMS.txt y ${ARCHIVE_NAME} (${VERSION})..."
+curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
+curl -fL --progress-bar "${BASE_URL}/${ARCHIVE_NAME}" -o "${TMP_DIR}/${ARCHIVE_NAME}"
+
+echo "-> Verificando integridad criptográfica SHA-256..."
 (
-  cd "${TMP_DIR}"
-  grep -F "  ${FILENAME}" SHA256SUMS.txt | sha256sum -c -
+  cd "$TMP_DIR"
+  grep "  ${ARCHIVE_NAME}$" SHA256SUMS.txt | sha256sum -c -
 )
 
-echo "Instalando en ${INSTALL_DIR}..."
-rm -rf "${INSTALL_DIR}.new"
-mkdir -p "${INSTALL_DIR}.new" "$(dirname "${BIN_LINK}")"
-tar -xzf "${TMP_DIR}/${FILENAME}" -C "${INSTALL_DIR}.new" --strip-components=1
-rm -rf "${INSTALL_DIR}"
-mv "${INSTALL_DIR}.new" "${INSTALL_DIR}"
-ln -sfn "${INSTALL_DIR}/videocloub" "${BIN_LINK}"
+# ---------------------------------------------------------------------------
+# Extracción e instalación del binario
+# ---------------------------------------------------------------------------
+if [[ "$INSTALL_SCOPE" == "system" ]]; then
+  INSTALL_DIR="/opt/videocloub"
+  BIN_LINK="/usr/local/bin/videocloub"
+  echo "-> Instalando en ${INSTALL_DIR}..."
+  run_as_root rm -rf "$INSTALL_DIR"
+  run_as_root mkdir -p "$INSTALL_DIR"
+  run_as_root tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  run_as_root ln -sf "${INSTALL_DIR}/videocloub" "$BIN_LINK"
+else
+  INSTALL_DIR="${HOME}/.local/opt/videocloub"
+  BIN_DIR="${HOME}/.local/bin"
+  BIN_LINK="${BIN_DIR}/videocloub"
+  echo "-> Instalando en ${INSTALL_DIR}..."
+  rm -rf "$INSTALL_DIR"
+  mkdir -p "$INSTALL_DIR" "$BIN_DIR"
+  tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  ln -sf "${INSTALL_DIR}/videocloub" "$BIN_LINK"
+fi
 
-echo "Verificando binario instalado:"
-"${BIN_LINK}" --version
-echo "Instalación completada: ${BIN_LINK}"
+echo "-> Validando binario instalado..."
+"$BIN_LINK" --version
+
+# ---------------------------------------------------------------------------
+# Servicio systemd opcional
+# ---------------------------------------------------------------------------
+if [[ "$ENABLE_SYSTEMD" == "yes" ]]; then
+  if [[ "$INSTALL_SCOPE" == "system" ]]; then
+    UNIT_PATH="/etc/systemd/system/videocloub-server.service"
+    echo "-> Configurando servicio systemd de sistema (${UNIT_PATH})..."
+    cat <<EOF | run_as_root tee "$UNIT_PATH" >/dev/null
+[Unit]
+Description=VideoCloub Personal Media Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${BIN_LINK} serve --component server --host ${BIND_HOST} --port ${PORT}
+Restart=on-failure
+RestartSec=5
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    run_as_root systemctl daemon-reload
+    run_as_root systemctl enable --now videocloub-server.service
+  else
+    UNIT_DIR="${HOME}/.config/systemd/user"
+    UNIT_PATH="${UNIT_DIR}/videocloub.service"
+    echo "-> Configurando servicio systemd de usuario (${UNIT_PATH})..."
+    mkdir -p "$UNIT_DIR"
+    cat <<EOF >"$UNIT_PATH"
+[Unit]
+Description=VideoCloub Personal Media Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${BIN_LINK} serve --component server --host ${BIND_HOST} --port ${PORT}
+Restart=on-failure
+RestartSec=5
+Environment=PATH=${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target
+EOF
+    systemctl --user daemon-reload
+    systemctl --user enable --now videocloub.service
+    if [[ "${ENABLE_LINGER:-no}" == "yes" ]] && command -v loginctl >/dev/null 2>&1; then
+      run_as_root loginctl enable-linger "$USER" || true
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Lanzador de ventana de aplicación (.desktop) en modo Escritorio
+# ---------------------------------------------------------------------------
+if [[ "$INSTALL_APP_MENU" == "yes" ]]; then
+  echo "-> Instalando lanzador de aplicación de escritorio..."
+  DESKTOP_ARGS=(desktop --install-shortcut --host "$BIND_HOST" --port "$PORT")
+  [[ "$CREATE_DESKTOP_ICON" == "yes" ]] && DESKTOP_ARGS+=(--desktop-icon)
+  if [[ "$INSTALL_SCOPE" == "system" ]]; then
+    DESKTOP_ARGS+=(--system)
+    run_as_root "$BIN_LINK" "${DESKTOP_ARGS[@]}" >/dev/null
+  else
+    "$BIN_LINK" "${DESKTOP_ARGS[@]}" >/dev/null
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    if [[ "$INSTALL_SCOPE" == "system" ]]; then
+      run_as_root update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+    else
+      update-desktop-database "${HOME}/.local/share/applications" >/dev/null 2>&1 || true
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Regla de cortafuegos UFW opcional
+# ---------------------------------------------------------------------------
+if [[ "${CONFIGURE_UFW:-no}" == "yes" ]]; then
+  echo "-> Abriendo puerto ${PORT}/tcp en UFW para redes locales privadas..."
+  run_as_root ufw allow from 192.168.0.0/16 to any port "$PORT" proto tcp comment "VideoCloub LAN" >/dev/null || true
+  run_as_root ufw allow from 10.0.0.0/8 to any port "$PORT" proto tcp comment "VideoCloub LAN" >/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
+# Resumen final
+# ---------------------------------------------------------------------------
+LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+
+echo ""
+echo "=================================================================="
+echo "  ¡VideoCloub ${VERSION} instalado correctamente!"
+echo "=================================================================="
+echo "  Acceso local     : http://127.0.0.1:${PORT}"
+if [[ "$BIND_HOST" == "0.0.0.0" && -n "$LAN_IP" ]]; then
+  echo "  Acceso red local : http://${LAN_IP}:${PORT}"
+fi
+if [[ "$INSTALL_APP_MENU" == "yes" ]]; then
+  echo "  Modo aplicación  : Busca 'VideoCloub' en tu Menú de Aplicaciones"
+  echo "                     o ejecuta: ${BIN_LINK} desktop"
+fi
+if [[ "$INSTALL_SCOPE" == "user" ]] && [[ ":${PATH}:" != *":${HOME}/.local/bin:"* ]]; then
+  echo ""
+  echo "  Nota: añade ~/.local/bin a tu PATH para escribir 'videocloub' directamente:"
+  echo "    echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc"
+fi
+echo "=================================================================="

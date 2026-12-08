@@ -32,7 +32,7 @@ VideoCloub está diseñado para funcionar de forma ligera y continua (24/7) incl
 | **Debian 12 (Bookworm) / 13** | `x86_64` (`amd64`) / `ARM64` | `videocloub-<ver>-linux-<arch>.tar.gz` | Completo (recomendado) |
 | **Raspberry Pi OS (64-bit)** | `ARM64` (`aarch64`) | `videocloub-<ver>-linux-arm64.tar.gz` | Completo (perfil `arm64_sbc`) |
 | **Otras distros Linux (Fedora, Arch, Mint, Pop!_OS...)** | `x86_64` / `ARM64` (`glibc >= 2.31`) | `videocloub-<ver>-linux-<arch>.tar.gz` | Compatible |
-| **Windows 10 (1903+) / Windows 11** | `x64` (`amd64`) | `videocloub-<ver>-windows-amd64.zip` | Completo (binario nativo `.exe`) |
+| **Windows 10 (1903+) / Windows 11** | `x64` (`amd64`) | `VideoCloub-Setup-<ver>-windows-amd64.exe` (instalador gráfico) y `videocloub-<ver>-windows-amd64.zip` (portable) | Completo (instalador + ventana de app) |
 
 ### 1.3 Dependencias externas del sistema
 
@@ -64,9 +64,22 @@ ffmpeg -version | head -n 1
 ffprobe -version | head -n 1
 ```
 
-### 2.2 Paso 2: Ejecutar el instalador oficial
+### 2.2 Paso 2: Ejecutar el instalador oficial interactivo
 
-Descarga y ejecuta el instalador oficial de [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release). El script detecta automáticamente tu arquitectura (`amd64` o `arm64`), descarga la última versión, verifica su huella `SHA-256` y valida el binario:
+Descarga y ejecuta el instalador oficial (`deploy/install-linux.sh` o el publicado en [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release)). El asistente **detecta automáticamente** tu arquitectura (`amd64` o `arm64`) y si estás en **Ubuntu Escritorio** o en un **Servidor sin entorno gráfico**, y te guía con opciones claras y sencillas:
+
+- **Perfil Escritorio vs Servidor**: en Escritorio crea el icono en el Menú de Aplicaciones (y opcionalmente en el Escritorio) para abrir `localhost` como **ventana de aplicación dedicada** (`videocloub desktop`) sin barra de direcciones ni pestañas.
+- **Ámbito de instalación**: Usuario (`~/.local/opt/videocloub`, sin `sudo`) o Sistema (`/opt/videocloub`, con `sudo`).
+- **Red y puerto**: puerto personalizable (`8765` por defecto), acceso en red local (`0.0.0.0`) o solo local (`127.0.0.1`), y apertura opcional del puerto en `ufw`.
+- **Inicio automático con `systemd`** y comprobación/instalación opcional de `ffmpeg`.
+
+```bash
+bash deploy/install-linux.sh
+```
+
+*(O en modo desatendido con valores personalizados: `bash deploy/install-linux.sh --yes --desktop --port 8765` o `sudo bash deploy/install-linux.sh --yes --system --server --host 0.0.0.0`.)*
+
+Si prefieres la instalación rápida directa desde `videocloub-release`:
 
 #### Opción A — Instalación de usuario (recomendada en PC/escritorio, sin `sudo`)
 
@@ -91,7 +104,9 @@ curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/ma
 ```
 
 > [!TIP]
-> Si deseas instalar una versión específica en lugar de la última, añade `--version v1.4.1` al comando del instalador (por ejemplo: `bash installer-linux/install.sh --version v1.4.1`).
+> En Ubuntu Escritorio puedes crear o regenerar el acceso directo en ventana de aplicación en cualquier momento ejecutando:
+> `videocloub desktop --install-shortcut --desktop-icon`
+> Y abrir la ventana de aplicación directamente con `videocloub desktop`.
 
 ### 2.3 Paso 3: Comprobar e iniciar VideoCloub
 
@@ -173,7 +188,22 @@ sudo ufw allow from 192.168.0.0/16 to any port 8765 proto tcp comment "VideoClou
 
 ## 3. Instalación en Windows 10 / 11 (`x64`)
 
-### 3.1 Paso 1: Instalar `ffmpeg` (recomendado)
+### 3.1 Opción A (Recomendada) — Instalador gráfico `.exe` sin comandos
+
+1. Descarga **`VideoCloub-Setup-<versión>-windows-amd64.exe`** desde la sección [Releases](https://github.com/pericorl-tech/videocloub-release/releases).
+2. Haz doble clic en el instalador y sigue el asistente en español (**Siguiente → Instalar**). El asistente permite elegir con casillas:
+   - Crear acceso directo en el **Escritorio** y **Menú Inicio**.
+   - Iniciar el servidor **automáticamente en segundo plano** al encender Windows (sin ventana negra de consola).
+   - Comprobar e instalar **`ffmpeg`** automáticamente mediante `winget` si falta.
+   - Añadir `videocloub` al `PATH` del usuario (opcional).
+3. Al finalizar, VideoCloub se abrirá directamente en su propia **ventana de aplicación** (sin barra de direcciones ni pestañas del navegador). También dispones de la entrada *VideoCloub (abrir en navegador web)* en el Menú Inicio si prefieres usarlo como pestaña normal.
+
+> [!NOTE]
+> **Aviso en Windows (SmartScreen):** VideoCloub es un proyecto independiente en sus comienzos y todavía no utiliza un certificado comercial de firma de Windows (Microsoft exige certificados de pago para eliminar el aviso). Si aparece la pantalla *«Windows protegió su PC»*, pulsa **Más información → Ejecutar de todas formas**. Todas las descargas incluyen huella **SHA-256** y firma **Ed25519** verificables.
+
+### 3.2 Opción B (Avanzada / Portable) — Instalación por PowerShell
+
+#### Paso 1: Instalar `ffmpeg` (recomendado)
 
 Abre **PowerShell** o **Terminal de Windows** e instala `ffmpeg` con `winget`:
 
