@@ -77,16 +77,20 @@ done
 # Utilidades de terminal y autodetección
 # ---------------------------------------------------------------------------
 has_tty() {
-  [[ -t 0 ]] || [[ -r /dev/tty ]]
+  [[ -t 0 ]]
 }
+
+if [[ ! -t 0 ]] && [[ "$NON_INTERACTIVE" -eq 0 ]]; then
+  echo "Aviso: stdin no es un terminal (ejecución por tubería o no interactiva); se usarán los valores autodetectados (--yes)." >&2
+  echo "       Para usar el asistente interactivo, descarga el script y ejecútalo con bash, o usa: bash <(curl -fsSL ...)" >&2
+  NON_INTERACTIVE=1
+fi
 
 read_prompt() {
   local prompt="$1"
   local var=""
   if [[ -t 0 ]]; then
     read -r -p "$prompt" var || true
-  elif [[ -r /dev/tty ]]; then
-    read -r -p "$prompt" var </dev/tty || true
   fi
   printf '%s' "$var"
 }
@@ -324,7 +328,7 @@ echo ""
 if [[ "${INSTALL_FFMPEG:-no}" == "yes" ]]; then
   echo "-> Instalando FFmpeg..."
   run_as_root apt-get update -qq
-  run_as_root apt-get install -y ffmpeg
+  run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg
 fi
 
 # ---------------------------------------------------------------------------

@@ -79,7 +79,7 @@ bash deploy/install-linux.sh
 
 *(O en modo desatendido con valores personalizados: `bash deploy/install-linux.sh --yes --desktop --port 8765` o `sudo bash deploy/install-linux.sh --yes --system --server --host 0.0.0.0`.)*
 
-Si prefieres la instalación rápida directa desde `videocloub-release`:
+Si prefieres la **instalación rápida automática** directa desde `videocloub-release` (detecta automáticamente Escritorio/Servidor, puerto `8765`, acceso LAN y `systemd` sin preguntas interactivas):
 
 #### Opción A — Instalación de usuario (recomendada en PC/escritorio, sin `sudo`)
 
@@ -97,10 +97,20 @@ export PATH="$HOME/.local/bin:$PATH"
 
 #### Opción B — Instalación de sistema (recomendada en servidores y Raspberry Pi)
 
-Instala en `/opt/videocloub` y crea el enlace en `/usr/local/bin/videocloub`:
+Instala en `/opt/videocloub`, crea el enlace en `/usr/local/bin/videocloub` y configura el servicio `systemd`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-linux/install.sh | sudo bash -s -- --system
+curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-linux/install.sh | sudo bash -s -- --yes --system
+```
+
+#### Opción C — Asistente interactivo (para personalizar puerto, red o servicio paso a paso)
+
+Si prefieres responder al asistente interactivo en lugar de usar los valores autodetectados, descarga el script y ejecútalo desde tu terminal (o usa sustitución de proceso):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pericorl-tech/videocloub-release/main/installer-linux/install.sh -o /tmp/install-videocloub.sh
+bash /tmp/install-videocloub.sh
+# O en modo sistema: sudo bash /tmp/install-videocloub.sh --system
 ```
 
 > [!TIP]
