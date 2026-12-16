@@ -1,429 +1,197 @@
-# Guía Técnica de Desarrollo e Integración de Plugins de VideoCloub (`.vcp`)
+# SDK v1 de VideoCloub para extensiones de terceros
 
-> **Audiencia:** Desarrolladores de extensiones backend/frontend para VideoCloub (`v1.4.x`).
-> **Formato estándar:** Paquete **`.vcp`** (*VideoCloub Plugin Package* — archivo ZIP con manifiesto `plugin.json` e integridad `SHA256SUMS`).
-> **Instalación:** 100 % desatendida desde **Ajustes → Plugins** (arrastrar y soltar `.vcp` o `.zip`, sin consola ni reinicio del servidor) o vía API HTTP.
+El [ejemplo completo](../sdk/example) implementa un contador por perfil. Copia esa carpeta, cambia el identificador, crea el paquete firmado y súbelo en **Ajustes → Plugins**. Comprueba la huella, aprueba la clave para ese identificador, revisa los permisos y pulsa **Autorizar y activar**. El [archivo de tipos](../sdk/videocloub_sdk.pyi) permite configurar el autocompletado del editor. El intérprete proporciona el módulo en ejecución.
 
----
+## 1. Contrato del paquete
 
-## 1. Arquitectura del Motor de Plugins
+Un `.vcp` es un ZIP con inventario obligatorio `SHA256SUMS`. Admite los archivos en la raíz o dentro de una única carpeta. Incluye `plugin.json`, los módulos Python en UTF-8 y la interfaz en `assets/`. Quedan excluidos los enlaces, puntos de reanálisis, bytecode, archivos especiales y archivos fuera del inventario. Usa rutas portables, sin nombres de dispositivo de Windows, dos puntos, puntos o espacios finales ni entradas que sólo se distingan por mayúsculas. Los máximos son 50 MiB comprimidos, 150 MiB extraídos, 2000 entradas, 64 KiB de manifiesto, 8 MiB de Python y 2 MiB por recurso web.
 
-VideoCloub mantiene un núcleo estrictamente personal y doméstico (mediateca local/híbrida cifrada, reproducción directa/HLS/DLNA, catálogo editorial, control parental, verificación de audio e identificación de fichas con IA). Cualquier funcionalidad adicional —nuevas vistas, integraciones externas, automatizaciones, redes privadas o acciones sobre fichas— se desarrolla e integra como un **plugin externo aislado**.
+Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cumple `[a-z0-9][a-z0-9_-]{1,63}`. La versión admite entre uno y cuatro componentes numéricos. `capabilities` anuncia funciones para descubrimiento. El núcleo sólo concede acceso mediante `permissions.required` y `permissions.optional`. Los permisos obligatorios desconocidos impiden la activación. Los opcionales se conceden individualmente.
 
-### 1.1 Ciclo de vida en caliente (*Hot-Load* / *Hot-Unload*)
+| Permiso | Acceso concedido por el núcleo |
+|---|---|
+| `ui.register` | Obligatorio si existe `ui`. Páginas, widgets, ajustes y acciones dentro de marcos aislados. |
+| `storage.private` | `context.storage` es un diccionario JSON de hasta 64 KiB por plugin y perfil. Los cambios se guardan al terminar correctamente. |
+| `library.read` | `context.library` contiene hasta 20 películas y 20 series filtradas por la política parental. Sólo incluye `id`, `title`, `year` y `media_type`. Habilita la proyección de ficha en los slots. |
+| `credentials.use` | `context.sign(nombre, mensaje)` solicita una firma HMAC-SHA256 sobre UTF-8. La respuesta HTTP añade `signature` hexadecimal. El secreto permanece en el núcleo. Usa claves exclusivas de esa integración. |
+| `service.invoke` | Una operación por invocación sobre un servicio independiente previamente configurado por el administrador. |
+| `library.availability` | Consulta la disponibilidad de una obra y sus episodios por ID local. |
+| `library.import` | Publica vídeo de un servicio en la biblioteca compartida. También requiere `service.invoke`. |
+| `service.lifecycle` | Avisa al servicio al retirar una autorización. |
+| `playback.register` | Reproduce rangos disponibles mediante el núcleo. También requiere `service.invoke`. |
+| `library.catalog` | Entrega fichas y fuentes propias al servicio durante 12 horas renovables. Requiere `service.invoke`. |
+| `library.source.read` | Permite al servicio copiar vídeo local y de nube por rangos. Requiere `library.catalog` y `service.invoke`. |
+| `playback.external` | Admite títulos externos sin ficha local. Requiere `playback.register` y `service.invoke`. |
+| `ai.execute` | Solicita identificación de idioma por la bóveda de IA. También requiere `service.invoke`. Puede generar costes. |
+| `events.subscribe` | Consulta cambios de obras visibles para el perfil. |
+| `tv.actions` | Expone acciones declarativas en las fichas de Web TV. |
 
-```mermaid
-flowchart LR
-    A["Administrador sube mi-plugin.vcp<br/>en Ajustes → Plugins"] --> B["POST /api/v1/plugins/upload<br/>(ADMIN_TOKEN · máx. 50 MiB)"]
-    B --> C["Validación de seguridad:<br/>1. Anti Zip-Slip (within)<br/>2. Verificación SHA256SUMS<br/>3. Esquema plugin.json"]
-    C --> D["Instalación atómica en<br/>${data_dir}/plugins/&lt;plugin_id&gt;/"]
-    D --> E["Carga Python (importlib)<br/>register_services(app)<br/>register_routes(router, app)"]
-    E --> F["Evento UI:<br/>videocloub:plugins-changed<br/>GET /api/v1/plugins/ui"]
-    F --> G["Inyección en vivo:<br/>Menú + Barra superior + Slots<br/>+ Pestaña en Ajustes → Plugins"]
-```
+Declara estas ampliaciones en `permissions.optional`. El administrador las concede individualmente. Consulta [operaciones del SDK](#51-operaciones-del-núcleo) para conocer los datos de entrada y salida.
 
-Al pulsar **Desactivar** o **Desinstalar**:
-1. El servidor invoca `plugin.shutdown()` para detener hilos, clientes o sockets abiertos.
-2. El `Router` elimina automáticamente todas las rutas etiquetadas con `plugin:<plugin_id>`.
-3. La interfaz web dispara `videocloub:plugins-changed`, ejecuta las funciones de limpieza (`cleanup`) devueltas por widgets/slots y desmonta en vivo menús, botones y paneles de ajustes sin recargar la página.
+## 2. Backend aislado
 
----
+El núcleo llama a la fábrica sin argumentos que indica `entrypoint`. La instancia expone `handle(context, action, payload)` y puede implementar `health_check()` para la prueba de activación. Devuelve valores JSON. Consulta `context.permissions` para saber qué permisos están activos. Sin la concesión correspondiente, `storage` y `library` valen `None`. El núcleo vuelve a validar cada operación privilegiada.
 
-## 2. Formato del Paquete `.vcp` y Estructura de Directorios
+Cada llamada crea un proceso nuevo que recibe el código verificado en memoria. Si el núcleo no puede aplicar el aislamiento, rechaza la ejecución. Los plugins que sólo declaran interfaz pueden funcionar sin intérprete. Para mantener la compatibilidad usa módulos del paquete y módulos precargados como `json`, `re`, `math` y `datetime`.
 
-Un archivo **`.vcp`** es un contenedor **ZIP estándar** (compresión `DEFLATE`, tamaño máximo **50 MiB**; también se acepta la extensión `.zip`). El instalador admite los ficheros tanto en la raíz del ZIP como dentro de una única carpeta contenedora.
+- **Linux** usa `/usr/bin/python3`, `ctypes` y `libseccomp.so.2`. En Debian y Ubuntu instala `python3` y `libseccomp2`. El proceso arranca con entorno vacío. El filtro seccomp impide abrir archivos, acceder a la red y crear procesos una vez cargado el intérprete.
+- **Windows x64** usa un AppContainer de privilegios reducidos (LPAC) con identidad y perfil temporales por llamada. El binario incluye un CPython independiente. El núcleo concede lectura y ejecución sobre una copia del intérprete y sólo transmite las rutas de entorno necesarias para el arranque y los canales de entrada y salida. Comprueba el token antes de reanudar el proceso. La única capacidad de Windows es `registryRead`, necesaria para iniciar CPython en Server 2022. El plugin conserva el acceso que Windows permite al perfil temporal y a recursos del sistema disponibles para LPAC. Guarda la biblioteca, la base de datos y los secretos en directorios privados, sin conceder acceso a contenedores de aplicaciones. Un Job Object limita el proceso y lo termina al cerrar el trabajo. No se conceden capacidades de red.
 
-### 2.1 Estructura obligatoria y recomendada
+Los límites de `limits` sólo pueden reducir los máximos efectivos de un proceso, 128 MiB de memoria (espacio de direcciones en Linux y memoria comprometida en Windows), 2 segundos de CPU y 3 segundos de reloj por llamada. El servidor admite hasta cuatro intérpretes simultáneos, una acción en curso por plugin y 60 acciones por minuto por plugin. La petición acepta 64 KiB y la salida completa del intérprete 256 KiB.
 
-```text
-mi-plugin.vcp (ZIP)
-├── plugin.json                # [OBLIGATORIO] Manifiesto declarativo y contrato UI
-├── SHA256SUMS                 # [RECOMENDADO] Huellas SHA-256 de cada archivo del paquete
-├── plugin.py                  # [OBLIGATORIO si hay backend] Entrypoint Python
-├── README.md                  # [OPCIONAL] Documentación del plugin para usuarios
-├── vc_mi_plugin/              # [RECOMENDADO] Paquete Python con namespace propio único
-│   ├── __init__.py
-│   ├── domain/
-│   ├── adapters/
-│   └── routes.py
-└── assets/                    # [OBLIGATORIO si declara `ui`] Recursos web estáticos
-    ├── plugin-ui.js           # Entrypoint ESM (JavaScript estándar ES2022)
-    ├── views/                 # Vistas adicionales (opcional)
-    ├── components/            # Componentes reutilizables (opcional)
-    └── styles.css             # Hoja de estilos opcional (usando siempre tokens CSS)
-```
+Los paquetes antiguos sin SDK se ejecutan sin permisos adicionales. La compatibilidad se limita a registros locales de salud y servicios simulados y a rutas GET administrativas `/api/v1/<plugin_id>/<acción>` sin acceso a la petición real. La interfaz también queda aislada. Migra cualquier dependencia de `app`, SQL, rutas propias, procesos persistentes o APIs internas al contrato v1.
 
-> [!IMPORTANT]
-> **Aislamiento de nombres Python (`sys.modules`):** Agrupa siempre tu código interno bajo un paquete con nombre único (por ejemplo `vc_mi_plugin/`). **Nunca** uses nombres genéricos en la raíz del plugin como `domain/`, `ports/`, `adapters/` o `utils/`, ya que podrían colisionar en `sys.path` / `sys.modules` con otros plugins instalados simultáneamente.
+## 3. Interfaz
 
-### 2.2 Extensiones permitidas en `assets/`
+Entrega un módulo ESM autocontenido. Cada superficie recibe un marco con origen opaco, sin el DOM del núcleo, cookies accesibles, cliente HTTP ni estilos heredados. La política de contenido restringe las conexiones. Incluye el CSS en el módulo. El límite es de 32 marcos simultáneos por plugin. El navegador gestiona los recursos de esos marcos por separado de las cuotas Python.
 
-Por seguridad, el endpoint `GET /api/v1/plugins/<plugin_id>/assets/<path>` confina las lecturas estrictamente a `${data_dir}/plugins/<plugin_id>/assets/` (protección contra *path traversal*) y **únicamente** sirve las siguientes extensiones:
+| Declaración de `ui` | Exportación del módulo |
+|---|---|
+| `nav_items` con `id`, `label` y `order` | `renderPage(id, host, ctx)` |
+| `topbar_widgets` | `mountTopbarWidget(id, host, ctx)` |
+| `settings_sections` | `renderSettings(id, host, ctx)` |
+| `slots` con `id`, `target` y `order` | `mountSlot(id, host, ctx)` |
 
-`.js` · `.mjs` · `.css` · `.json` · `.svg` · `.png` · `.webp`
+Usa `await ctx.invoke(action, payload = {})` para recibir el valor de `result`. El canal privado del marco queda vinculado al plugin y a la revisión autorizada. El núcleo proporciona `tab`, `target`, `season` y `episode` cuando corresponde. Con `library.read` puede añadir `ctx.card` con `id`, `title`, `year`, `media_type`, `availability_state` y `external_id`. Los destinos incluyen `work-card.primary-actions`, `work-card.status`, `work-card.episode-actions`, `work-card.season-actions`, `library.empty-actions` y `library.network-content`. Los perfiles infantiles quedan bloqueados aunque el manifiesto incluya `allow_restricted`.
 
----
+Usa `ctx.permissions` en JavaScript para consultar las concesiones activas. Con `library.availability` o `library.read`, `ctx.card.media_item_id` identifica la obra cuando la ficha tiene ID local. En fichas externas ya enlazadas también puede estar en `ctx.card.local_media_item_id`. Nunca conviertas un ID del proveedor en un ID local.
 
-## 3. Especificación del Manifiesto `plugin.json`
+## 4. Administración y actualizaciones
 
-### 3.1 Reglas de validación
+Todas las rutas siguientes se expresan relativas a `/api/v1/plugins`. Para administración remota se requiere autenticación administrativa o un perfil adulto desbloqueado según la política del servidor. En modo doméstico sin perfiles ni token obligatorio también se admite administración local por loopback.
 
-- **`plugin_id`** *(obligatorio)*: identificador único en minúsculas que cumpla `^[a-z0-9][a-z0-9_-]{1,63}$` (ej. `mi-extension`, `metadata-extra`).
-- **`name`** *(obligatorio)*: nombre legible mostrado en la interfaz.
-- **`version`** *(obligatorio)*: versión semántica `MAJOR.MINOR.PATCH` (ej. `1.0.0`).
-- **`description`** *(recomendado)*: resumen breve mostrado en la tarjeta de **Ajustes → Plugins**.
-- **`author`** *(opcional)*: autor o equipo responsable.
-- **`capabilities`** *(opcional)*: lista de slugs válidos (`^[a-z0-9][a-z0-9_-]{1,63}$`) que describen las capacidades aportadas.
-- **`entrypoint`** *(obligatorio si hay backend)*: formato `<modulo_python>:<funcion_factoria>` relativo a la raíz del plugin (ej. `plugin:create_plugin`).
-- **`ui`** *(opcional)*: contrato declarativo de integración en la interfaz web.
+| Método y ruta | Operación |
+|---|---|
+| `POST /upload` | Cuerpo binario del ZIP o VCP. También se admite `POST` a la raíz con `zip_path` local. La instalación desde `source_dir` requiere firma oficial o global. |
+| `GET` en la raíz | Revisa la versión, `revision`, permisos, `unsupported`, `grants` y estado. |
+| `POST /<id>/trust` | Envía `{"revision":"…","fingerprint":"…","trusted":true}` para aprobar al editor de este plugin o `false` para revocar. La respuesta incluye `data.plugin` con una revisión nueva. |
+| `POST /<id>/retry-revocations` | Reintenta avisar al servicio de las autorizaciones retiradas. La lista `pending_revocations` incluye identificadores con avisos pendientes, incluso tras desinstalar. |
+| `POST /<id>/enable` | Envía `{"revision":"…","grants":["ui.register","storage.private"]}`. Incluye los obligatorios y los opcionales aprobados. |
+| `POST /<id>/invoke` | Envía `{"revision":"…","action":"read","payload":{}}`. Acción de 1 a 80 letras ASCII, números, puntos, guiones o guiones bajos. |
+| `POST /<id>/credentials/<nombre>` | Guarda o rota `{"secret":"…"}` para el perfil actual. Clave de 16 a 4096 caracteres. Usa `DELETE` para borrarla. |
+| `GET /ui`, `GET /<id>/health` | Descriptores autorizados y resultado de la comprobación al cargar. |
+| `POST /<id>/disable` | Revoca permisos, invalida la revisión y conserva datos. |
+| `DELETE /<id>` | Retira el paquete y borra sus datos y credenciales de todos los perfiles. |
 
-### 3.2 Ejemplo completo de `plugin.json`
+### Confianza y permisos
+
+El SDK v1 se instala desactivado. En **Ajustes → Plugins** compara la huella con la que publica el desarrollador por otro canal. **Confiar en este editor para este plugin** solo afecta a ese identificador. Elige los permisos y pulsa **Autorizar y activar**. **Retirar confianza** desactiva el plugin y elimina sus permisos. Ambas decisiones invalidan la revisión anterior.
+
+| `trust` | Origen | Autorización |
+|---|---|---|
+| `official` | Firma oficial o clave global de compatibilidad | Permisos declarados y compatibles |
+| `trusted` | Clave aceptada localmente para este identificador | Los mismos permisos disponibles que para la firma oficial |
+| `unknown` | Firma válida de editor sin aprobar | Modo restringido hasta aprobar su huella |
+| `unsigned` | Inventario íntegro sin prueba del origen | Modo restringido para el archivo exacto |
+
+`blocked` enumera permisos que impide la política. `unsupported` indica requisitos que la plataforma no admite. Toda activación exige conceder los permisos obligatorios y cada opcional se elige por separado.
+
+En modo restringido envía también `artifact_sha256` con el SHA-256 del archivo subido. Se permite `ui.register`. Si el plugin declara tanto `service.invoke` como `service.lifecycle`, puedes conceder ambos juntos para un canal que el administrador haya configurado por separado. El servicio puede usar la red y el disco. Usa un estado dedicado o revisa la actividad anterior que compartirá el perfil. En el panel, indica las acciones que documenta el servicio y confirma el acceso. La API requiere los campos siguientes en `POST /<id>/enable`.
 
 ```json
 {
-  "plugin_id": "mi-extension",
-  "name": "Mi Extensión para VideoCloub",
-  "version": "1.0.0",
-  "description": "Añade un panel personalizado y acciones rápidas dentro de las fichas de obra.",
-  "author": "tu-usuario-o-equipo",
-  "capabilities": [
-    "mi_capacidad"
-  ],
-  "entrypoint": "plugin:create_plugin",
-  "ui": {
-    "module": "plugin-ui.js",
-    "nav_items": [
-      {
-        "id": "panel",
-        "label": "Mi Panel",
-        "icon": "star",
-        "route": "#/plugin/mi-extension/panel",
-        "order": 35,
-        "allow_restricted": false
-      }
-    ],
-    "topbar_widgets": [
-      {
-        "id": "estado-rapido",
-        "label": "Estado rápido",
-        "order": 10,
-        "allow_restricted": false
-      }
-    ],
-    "settings_sections": [
-      {
-        "id": "configuracion",
-        "title": "Configuración de Mi Extensión",
-        "description": "Ajustes propios del plugin dentro de Ajustes → Plugins."
-      }
-    ],
-    "slots": [
-      {
-        "id": "acciones-ficha",
-        "target": "work-card.primary-actions",
-        "order": 20,
-        "allow_restricted": true
-      }
-    ]
+  "revision": "revisión actual",
+  "artifact_sha256": "huella del VCP",
+  "grants": ["ui.register", "service.invoke", "service.lifecycle"],
+  "service_approval": {
+    "binding": "valor de service_binding del plugin",
+    "actions": ["status", "search", "results"],
+    "allow_existing_activity": true
   }
 }
 ```
 
-### 3.3 Iconos integrados para `nav_items[].icon`
+El núcleo limita esta excepción al perfil adulto actual, la revisión nueva, el canal local y las acciones elegidas. `sdk.*` está reservado. En Linux el servicio debe usar el mismo usuario del sistema. Si cambia el canal, vuelve a autorizarlo. Al desactivar, el núcleo corta el acceso inmediatamente y envía la revocación al servicio. Si falta confirmación, comprueba los trabajos en el servicio. El núcleo reintenta avisar al arrancar y el panel permite reintentarlo manualmente.
 
-| Valor `icon` | Icono SVG renderizado en el menú |
-|---|---|
-| `"search"` | Lupa |
-| `"activity"` | Pulso / actividad |
-| `"network"` | Red de nodos |
-| `"star"` (o cualquier otro valor) | Estrella / extensión genérica |
+Si el plugin rechaza una acción por falta de permisos, puede lanzar `PermissionError("Operación no autorizada")` desde `handle`. El núcleo devuelve HTTP 403 con un mensaje genérico. Los parámetros inválidos se indican con `ValueError` y devuelven HTTP 422. Los errores de sistema con código de error conservan el tratamiento de fallo de ejecución.
 
----
+### Actualizaciones
 
-## 4. Contrato Backend Python (`VideoCloubPluginPort`)
+Sube manualmente una versión superior con el mismo identificador. Una vez instalado un paquete firmado, se exige la misma clave para actualizarlo. La aprobación local del editor se conserva entre versiones. Se rechazan la pérdida de firma, el cambio de clave y el retroceso al contrato antiguo. Un paquete sin firma puede migrar a una versión firmada. Cada actualización invalida la revisión anterior y borra los permisos. Los paquetes restringidos requieren consentimiento nuevo y carecen de acceso al almacenamiento privado y a las credenciales. La comprobación de ejecución del código de un editor sin aprobar se aplaza hasta la activación.
 
-Tu `plugin.py` debe exponer la función factoría declarada en `entrypoint`, devolviendo una instancia que implemente los tres métodos obligatorios de `VideoCloubPluginPort` y, de forma recomendada, el método opcional `health_check()` de `PluginHealthPort`:
+Los datos están en `<data_dir>/plugin-private`. Las claves se cifran con AES-GCM y se vinculan al plugin, perfil y nombre. La clave maestra local comparte este directorio y debe protegerse también en copias de seguridad. Un administrador con acceso a toda la carpeta puede descifrar las credenciales.
+
+## 5. Servicio auxiliar opcional
+
+Para operaciones largas instala por separado un servicio con permisos y cuotas propios. En **Linux**, en el entorno del servidor establece, por ejemplo, `VIDEOCLOUB_PLUGIN_SOCKET_MI_PLUGIN=/run/mi-plugin/api.sock` para `mi-plugin`. Usa un directorio protegido y comprueba la identidad del cliente en el servicio. El nombre de variable emplea el ID en mayúsculas con guiones convertidos a guiones bajos. Si el ID original contiene `_`, el sufijo es `_` seguido de los bytes del ID en hexadecimal minúsculo.
+
+En **Windows x64**, asigna a la misma variable el nombre de una canalización local de mensajes. Para `mi-plugin` usa `\\.\pipe\videocloub-mi-plugin` y, si necesitas distinguir instalaciones, añade un punto y un sufijo de hasta 48 letras minúsculas ASCII, dígitos, guiones o guiones bajos. Ejemplo en la sesión de PowerShell que inicia VideoCloub.
+
+```powershell
+$env:VIDEOCLOUB_PLUGIN_SOCKET_MI_PLUGIN = '\\.\pipe\videocloub-mi-plugin.casa'
+```
+
+El servicio Windows debe usar la misma cuenta local que VideoCloub. Crea la canalización con el SID de esa cuenta como propietario y una ACL que sólo le conceda acceso a ella. Usa `PIPE_TYPE_MESSAGE`, `PIPE_READMODE_MESSAGE`, `PIPE_REJECT_REMOTE_CLIENTS` y `FILE_FLAG_FIRST_PIPE_INSTANCE`. El núcleo verifica el propietario antes del envío y abre la conexión con nivel de suplantación anónimo. Cada conexión lleva una transacción con una línea JSON por mensaje. El servicio debe mantener la conexión hasta que el cliente lea la respuesta y cierre su extremo. El paquete de Windows incluye `pywin32` para el núcleo. El servicio gestiona sus propias dependencias.
+
+El proceso aislado del plugin no recibe el nombre del canal. El servicio auxiliar es un programa de confianza instalado por separado. Cualquier proceso de esa cuenta con acceso al canal podría enviar solicitudes, de modo que conviene usar una cuenta dedicada sin privilegios administrativos.
+
+Con `service.invoke`, termina la acción Python con `return context.service(action, payload)`. El núcleo abre el canal local configurado y envía una línea JSON UTF-8 de hasta 64 KiB con el perfil determinado por el servidor.
+
+```json
+{"version":1,"plugin_id":"mi-plugin","profile_id":1,"action":"status","payload":{}}
+```
+
+El servicio debe verificar identidad, perfil, acción y parámetros. Responde en menos de 5 segundos con una línea `{"result":...}` o `{"error":"..."}` de hasta 256 KiB. Para trabajos largos devuelve un identificador y consulta su estado en llamadas posteriores. La desactivación bloquea nuevas operaciones. El servicio independiente es responsable de cancelar las tareas ya aceptadas.
+
+El [contrato de fuentes](sdk-fuentes.md) detalla el canal privado de servicio, sus límites específicos y la reproducción de títulos externos. Las consultas de fuentes sólo viajan por ese canal.
+
+### 5.1 Operaciones del núcleo
+
+En Python solicita una sola operación por invocación. El núcleo la ejecuta después de finalizar el proceso aislado y entrega la respuesta a `ctx.invoke` en JavaScript. No combines `context.request` con `context.service` o `context.sign`. El servidor comprueba el permiso, la revisión instalada y el perfil activo. Cuando los perfiles están habilitados, selecciona un perfil adulto desbloqueado.
 
 ```python
-"""Entrypoint del plugin `mi-extension`."""
-from __future__ import annotations
-
-import os
-from typing import Any
-
-from videocloub.entrypoints.http.router import Permission, Request, Response
-
-
-class MiExtensionPlugin:
-    plugin_id = "mi-extension"
-
-    def __init__(self) -> None:
-        self._app: Any = None
-        self._state_dir: str | None = None
-
-    def register_services(self, app: Any) -> None:
-        """Se ejecuta al activar el plugin. Inicializa servicios y estado propio."""
-        self._app = app
-        cfg = app.config_manager.current()
-        self._state_dir = os.path.join(cfg.layout.data_dir, "plugins", self.plugin_id, "state")
-        os.makedirs(self._state_dir, exist_ok=True)
-        app.services.register("mi_extension", {"activo": True, "state_dir": self._state_dir})
-
-    def register_routes(self, router: Any, app: Any) -> None:
-        """Registra rutas HTTP. IMPRESCINDIBLE etiquetarlas con `tag_since` para hot-unload."""
-        before = len(router.routes())
-
-        def get_info(_request: Request) -> dict[str, Any]:
-            return {"plugin": self.plugin_id, "estado": "ok"}
-
-        def post_accion(request: Request) -> Response:
-            body = request.json_body(required=True)
-            return Response.json({"recibido": body}, status=200)
-
-        router.get(
-            "/api/v1/mi-extension/info",
-            get_info,
-            permission=Permission.LAN_READ,
-            summary="Estado de Mi Extensión",
-        )
-        router.post(
-            "/api/v1/mi-extension/accion",
-            post_accion,
-            permission=Permission.ADMIN_TOKEN,
-            summary="Ejecutar acción administrativa",
-        )
-
-        # OBLIGATORIO: etiqueta todas las rutas añadidas para limpieza automática al desactivar
-        router.tag_since(before, f"plugin:{self.plugin_id}")
-
-    def shutdown(self) -> None:
-        """Libera hilos, sockets, subprocesos o ficheros abiertos al desactivar o cerrar."""
-        self._app = None
-
-    def health_check(self) -> dict[str, Any]:
-        """Opcional (`PluginHealthPort`): expone salud aislada en `/api/v1/plugins/<id>/health`."""
-        return {
-            "status": "ok",
-            "components": {
-                "worker": {"status": "ok", "message": "Servicio del plugin operativo"},
-            },
-        }
-
-
-def create_plugin() -> MiExtensionPlugin:
-    return MiExtensionPlugin()
+class Plugin:
+    def handle(self, context, action, payload):
+        if action == "estado" and "library.availability" in context.permissions:
+            return context.request("library.availability", {"media_item_id": payload["media_item_id"]})
+        if action == "trabajo":
+            return context.request("jobs.status", {"job_id": payload["job_id"]})
+        raise ValueError("Acción no disponible")
 ```
 
-### 4.1 Reglas clave de integración Backend
-
-1. **Etiquetado obligatorio de rutas (`router.tag_since`):** captura `before = len(router.routes())` antes de registrar tus endpoints y llama siempre a `router.tag_since(before, f"plugin:{self.plugin_id}")` al final. Sin esta línea, tus rutas quedarían huérfanas al desactivar el plugin.
-2. **Prefijo de rutas propio:** expón tus rutas bajo `/api/v1/<plugin_id>/...` para evitar colisiones con el núcleo o con otros plugins.
-3. **Niveles de permiso (`Permission`):**
-   - `Permission.PUBLIC`: solo para recursos públicos sin datos sensibles.
-   - `Permission.LAN_READ`: lectura segura desde redes de confianza (`trusted_networks`); nunca devuelvas credenciales ni tokens.
-   - `Permission.PARENTAL_GATE`: protegido por control parental.
-   - `Permission.ADMIN_TOKEN`: **obligatorio** para toda mutación de estado, configuración o escritura (`POST`, `PATCH`, `PUT`, `DELETE`), autenticado con `X-VideoCloub-Token` o `Authorization: Bearer <token>`.
-4. **Salud aislada (`PluginHealthPort`):**
-   - `/api/v1/system/readiness` pertenece **exclusivamente** al núcleo de VideoCloub.
-   - Los plugins nunca deben alterar ni contaminar las sondas globales del núcleo; cualquier intento de registro en `app.component_registry` queda en cuarentena dentro de `PluginHealthRegistry`.
-   - Expón tu salud mediante `health_check()`; VideoCloub la publicará automáticamente en `GET /api/v1/plugins/<plugin_id>/health` y la mostrará en la tarjeta del plugin en **Ajustes → Plugins** y en sus páginas `#/plugin/<id>/<page>`.
-5. **Persistencia aislada:** guarda tu configuración, caché o base de datos propia dentro de `${data_dir}/plugins/<plugin_id>/` (derivado de `app.config_manager.current().layout.data_dir`). No modifiques el esquema SQLite del núcleo ni escribas fuera de tu directorio.
-6. **Cierre limpio (`shutdown`):** si tu plugin lanza hilos (`threading.Thread`), temporizadores o subprocesos, deténlos con `timeout` acotado dentro de `shutdown()` para permitir recargas en caliente sin fugas de memoria.
-
----
-
-## 5. Contrato Frontend Web (`assets/plugin-ui.js`)
-
-VideoCloub es una SPA moderna **sin bundler y sin dependencias externas**, basada en **ES Modules nativos (`ES2022`)**. Tu archivo `assets/plugin-ui.js` se carga dinámicamente desde `/api/v1/plugins/<plugin_id>/assets/plugin-ui.js`.
-
-### 5.1 Funciones exportables
-
-```javascript
-import { h, clear } from '/assets/js/core/dom.js';
-import { toast } from '/assets/js/core/toast.js';
-
-/**
- * 1. Renderiza cualquier página declarada en `ui.nav_items` (`#/plugin/<id>/<pageId>`).
- */
-export async function renderPage(pageId, container, ctx) {
-  // ctx = { params, query, path, api, descriptor, getHealth }
-  clear(container);
-  const info = await ctx.api.get('/api/v1/mi-extension/info');
-  const health = await ctx.getHealth?.().catch(() => null);
-
-  container.appendChild(
-    h('section', { className: 'view', 'data-view': `plugin-${ctx.descriptor.plugin_id}` },
-      h('div', { className: 'view-head' },
-        h('h1', { className: 'view-title' }, 'Mi Panel'),
-        h('p', { className: 'view-subtitle' },
-          `Estado del servicio: ${info.estado} · Salud: ${health?.status || 'desconocida'}`),
-      ),
-      h('div', { className: 'card' },
-        h('button', {
-          type: 'button',
-          className: 'btn btn-primary',
-          onclick: () => toast({ tone: 'success', title: 'Listo', message: 'Acción completada.' }),
-        }, 'Probar notificación'),
-      ),
-    ),
-  );
-}
-
-/**
- * 2. Monta un widget en la barra superior (`ui.topbar_widgets`).
- *    Devuelve una función de limpieza `() => void` para hot-unload.
- */
-export function mountTopbarWidget(widgetId, slot, ctx) {
-  const btn = h('button', {
-    type: 'button',
-    className: 'icon-btn',
-    'aria-label': 'Abrir Mi Extensión',
-    onclick: () => { window.location.hash = '#/plugin/mi-extension/panel'; },
-  }, '★');
-  slot.appendChild(btn);
-  return () => btn.remove();
-}
-
-/**
- * 3. Renderiza los paneles de configuración dentro de `Ajustes → Plugins` (`ui.settings_sections`).
- *    Cada plugin recibe su propia pestaña accesible (`role="tablist"` / `role="tabpanel"`).
- */
-export async function renderSettings(sectionId, container, ctx) {
-  // ctx = { api, descriptor, getHealth }
-  clear(container);
-  container.appendChild(
-    h('div', { className: 'card' },
-      h('h4', {}, 'Configuración de Mi Extensión'),
-      h('p', { className: 'muted' }, 'Estos ajustes solo están activos mientras el plugin está habilitado.'),
-    ),
-  );
-}
-
-/**
- * 4. Monta controles contextuales en slots de vistas del núcleo (`ui.slots`).
- *    Devuelve una función de limpieza `() => void` invocada al cerrar la ficha o cambiar de temporada.
- */
-export function mountSlot(slotId, container, ctx) {
-  if (slotId !== 'acciones-ficha') return;
-  const btn = h('button', {
-    type: 'button',
-    className: 'btn btn-sm',
-    onclick: async () => {
-      const localCard = await ctx.ensureLocalCard();
-      await ctx.api.post('/api/v1/mi-extension/accion', { media_item_id: localCard.media_item_id });
-      toast({ tone: 'success', title: 'Listo', message: `Acción lanzada para ${localCard.title}.` });
-      ctx.reload();
-    },
-  }, ctx.existing ? 'Volver a procesar' : 'Procesar con Mi Extensión');
-  container.appendChild(btn);
-  return () => btn.remove();
-}
-```
-
-### 5.2 Slots contextuales disponibles (`ui.slots[].target`)
-
-Los plugins pueden inyectar controles dentro de las vistas del núcleo declarando entradas en `ui.slots` (`id`, `target`, `order`, `allow_restricted`):
-
-| `target` | Ubicación en la interfaz | Contexto adicional recibido en `ctx` |
+| Operación | Parámetros | Resultado |
 |---|---|---|
-| `work-card.primary-actions` | Barra de acciones principales de la ficha (películas y series) | `card`, `isSeries`, `existing`, `partial`, `available`, `downloading`, `isChild`, `ensureLocalCard()`, `reload()`, `close()` |
-| `work-card.status` | Zona de estado/avisos bajo la cabecera de la ficha | Igual que `work-card.primary-actions` |
-| `work-card.episode-actions` | Acciones por episodio en cada fila de una serie | Todo lo anterior + `season`, `episode`, `episodeData`, `existing` (del episodio) |
-| `work-card.season-actions` | Pie de la temporada seleccionada en una serie | Todo lo anterior + `season`, `seasonData` |
-| `work-card.admin-actions` | Desplegable *Acciones administrativas* de la ficha | Igual que `work-card.primary-actions` (solo perfiles no infantiles) |
-| `library.empty-actions` | Barra de acciones del estado vacío de la Biblioteca | `tab`, `search`, `isChild` |
+| `library.availability` | `media_item_id` y, para continuar, `after_episode_id` | `media_item_id`, `media_type`, `title`, `year`, `available`, `episodes` y `next_after_episode_id`. Hasta 100 entradas con `episode_id`, `season`, `episode` y `available`. |
+| `library.import` | `asset_id`, `media_item_id`, `episode_id` para series y `sha256` hexadecimal en minúsculas | Trabajo. Al completarse entrega `media_item_id`, `episode_id`, `video_file_id` y `sha256`. |
+| `playback.register` | `asset_id`, `media_item_id` y `episode_id` para series | `url`, `expires_in` en segundos, `size` y `ranges`. Llama a `await ctx.play(result.url)` desde el mismo marco para abrir el reproductor. |
+| `ai.execute` | `task` igual a `audio_idioma` y `asset_id` | Trabajo. Devuelve únicamente `idioma`, `confianza` y `dialogo`. |
+| `jobs.status` | `job_id` | Requiere la concesión original. Devuelve `job_id`, `status` y, si ha terminado correctamente, `result`. |
+| `events.subscribe` | `cursor` opcional | Devuelve `cursor` y `events` con `media_item_id` y `type` igual a `changed` o `removed`. |
 
-> [!TIP]
-> - **Perfiles infantiles / restringidos:** Por defecto, los `nav_items`, `topbar_widgets` y `slots` quedan ocultos en perfiles restringidos. Si un control debe estar disponible para perfiles infantiles, declara `"allow_restricted": true` y adapta su comportamiento comprobando `ctx.isChild`.
-> - **Navegación desde una ficha modal:** Si tu botón navega hacia una vista de tu plugin (`window.location.hash = '#/plugin/mi-extension/panel'`), llama a `ctx.close()` para cerrar el modal de la ficha limpiamente.
+Los trabajos empiezan con `{"job_id":"…","status":"pending"}`. Consulta el estado cada 2–5 segundos hasta recibir `done` o `failed`. El núcleo admite un trabajo activo por plugin y dos en total. Conserva los resultados cinco minutos. Los identificadores de trabajo y revisión tienen 32 caracteres hexadecimales. Los trabajos, enlaces y cursores son temporales y están vinculados al plugin, revisión, perfil y sesión. Se invalidan al revocar la concesión o reiniciar el servidor.
 
-### 5.3 Módulos compartidos del núcleo disponibles para importar
+La primera suscripción establece el punto inicial. Guarda el último cursor y reemplázalo tras cada consulta. Cada página devuelve hasta 100 cambios netos de las obras visibles, incluidas las variaciones de disponibilidad de sus episodios. Sólo se informa de la desaparición de obras previamente visibles. Hay un cursor activo por sesión y plugin, hasta ocho en el servidor, con 30 minutos de vigencia y un máximo de 50 000 obras. Si el cursor caduca, vuelve a consultar la disponibilidad y abre una suscripción nueva.
 
-| Ruta de importación ESM | Utilidades disponibles |
-|---|---|
-| `/assets/js/core/dom.js` | `h(tag, props, ...children)`, `clear(el)`, `mount(parent, node)` |
-| `/assets/js/core/toast.js` | `toast({ tone: 'info'\|'success'\|'warning'\|'danger', title, message })` |
-| `/assets/js/core/focus.js` | `openDialog({ title, body, size })`, `createDrawer(...)`, `focusMain()` |
-| `/assets/js/core/format.js` | `formatBytes(n)`, `formatRate(n)`, `relTime(iso)` |
-| `/assets/js/core/state.js` | `state` (incluye `state.api` con `get`, `post`, `patch`, `del` autenticados) |
-| `/assets/js/components/cards.js` | `emptyState(...)`, `errorState(...)`, `progressBar(...)`, `skeletonGrid(...)` |
-| `/assets/js/components/modal.js` | `confirmDialog({ title, message, danger, confirmLabel })` |
+### 5.2 Entrega de archivos y revocación
 
-> [!CAUTION]
-> **Seguridad XSS:** Utiliza siempre `h(...)` y `textContent` para renderizar datos de usuario o de red. **Nunca** inyectes cadenas no confiables mediante `innerHTML`, ni cargues scripts o fuentes desde CDNs externos.
+Si hay alguna ampliación concedida, el sobre del servicio incluye también `revision`. El espacio de acciones `sdk.*` está reservado al núcleo. El servicio debe comprobar el plugin, la revisión y el perfil antes de entregar cada bloque. Asigna a cada archivo un `asset_id` opaco que cumpla `[a-zA-Z0-9_-]{1,96}` y cuya identidad permanezca estable. Un cambio de fuente debe generar otro identificador.
 
----
+| Acción enviada al servicio | `payload` | Ejemplo del contenido de `result` |
+|---|---|---|
+| `sdk.asset.describe` | `{"asset_id":"clip_1"}` | `{"size":2000,"format":"mp4","complete":false,"ranges":[[0,800],[1600,2000]]}` |
+| `sdk.asset.read` | `{"asset_id":"clip_1","offset":0,"length":3}` | `{"data_b64":"YWJj"}` |
+| `sdk.lifecycle` | `{"event":"disabled","revision":"…"}` | `{"ok":true}` |
 
-## 6. Sistema de Diseño Oficial («Lima Nocturna») y Accesibilidad
+Las posiciones son bytes. Los rangos incluyen el inicio y excluyen el final. Se admiten hasta 128 rangos ordenados sin solapamientos. Un archivo completo puede omitirlos. Responde con exactamente los bytes solicitados en Base64 estándar, hasta 128 KiB de datos binarios por bloque.
 
-Para que tu plugin se integre visualmente como parte nativa de VideoCloub, utiliza siempre los **tokens CSS** del núcleo en lugar de colores fijos:
+- La importación admite MP4, MKV y WebM completos de hasta 32 GiB. Comprueba el tamaño, SHA-256, el episodio y el flujo de vídeo con FFprobe. El núcleo elige la primera raíz local del tipo de obra, exige permiso de escritura y publica mediante enlace físico en el mismo volumen. Repetir la misma importación conserva el ID mientras se mantengan la raíz, el archivo y la asociación. El catálogo es compartido y mantiene su política de edad.
+- El enlace de reproducción caduca a los 15 minutos. El cliente HTTP necesita la autorización habitual. Cada solicitud vuelve a consultar los rangos y sólo entrega datos hasta el siguiente hueco. Un inicio no disponible devuelve HTTP 416. El navegador debe admitir el contenedor y los códecs. No hay transcodificación de archivos parciales.
+- La tarea de IA admite un MP3 completo de hasta 512 KiB y 60 segundos. El núcleo limita el plugin a 12 solicitudes por hora y aplica además la política de la bóveda. La muestra puede enviarse al proveedor configurado.
+- Con `service.lifecycle` el núcleo envía la revisión saliente y `profile_id=0` para todas sus sesiones. Los eventos son `revoked`, `updated`, `disabled` y `uninstalled`. El servicio debe detener los trabajos e invalidar la revisión de forma idempotente. El núcleo revoca localmente aunque el aviso falle. El envío se intenta una vez. Un servicio externo desconectado debe aplicar su propia caducidad.
 
-### 6.1 Paleta de colores principal
+### 5.3 Acciones en Smart TV
 
-| Rol visual | Token CSS | Hex | Contraste WCAG AA |
-|---|---|---|---|
-| **Lienzo principal (fondo)** | `--bg-canvas` | `#10151D` | Base |
-| **Superficie nivel 1 (tarjetas/paneles)** | `--bg-surface-1` | `#18212C` | Base paneles |
-| **Superficie nivel 2 (elevada/cabeceras)** | `--bg-surface-2` | `#232B35` | Base elevada |
-| **Borde sutil** | `--border-subtle` | `#2A3645` | Divisores |
-| **Borde fuerte (inputs / botones)** | `--border-strong` | `#3A485B` | ≥ 3:1 UI |
-| **Texto primario** | `--text-primary` | `#F0F3F7` | **14.6:1** sobre surface-1 |
-| **Texto secundario** | `--text-secondary` | `#C5CFDD` | **10.3:1** sobre surface-1 |
-| **Texto atenuado (ayudas/metadatos)** | `--text-muted` | `#A4B1C2` | **7.5:1** sobre surface-1 |
-| **Acento primario (Lima Nocturna)** | `--accent-primary` | `#C5E99B` | **13.5:1** sobre canvas |
-| **Texto sobre acento primario** | `--accent-primary-text` | `#1B2510` | **11.8:1** sobre acento |
-| **Acento hover** | `--accent-strong` | `#D5FCA7` | Hover primario |
-| **Estado Éxito** | `--status-success` | `#D7EBBB` | **12.8:1** sobre surface-1 |
-| **Estado Aviso** | `--status-warning` | `#ECD9AE` | **11.7:1** sobre surface-1 |
-| **Estado Peligro / Error** | `--status-danger` | `#FFB5A9` | **9.6:1** sobre surface-1 |
-| **Estado Híbrido / Red** | `--status-hybrid` | `#93CDD0` | **9.2:1** sobre surface-1 |
+Con `tv.actions` y `ui.register` declara hasta cuatro botones en `ui.tv_actions`, por ejemplo `[{"id":"tv.activity","label":"Actividad"}]`. La vista de catálogo de `/tv/` los muestra al abrir una ficha vinculada a una obra local. Hace falta autorización para invocar plugins desde el navegador y, si se usan perfiles, el mismo adulto desbloqueado en la web y la TV. El núcleo llama a `handle` con el ID de la acción y `{"media_item_id":45}`. Devuelve `{"message":"En curso"}` para mostrar texto plano de hasta 160 caracteres. La TV conserva su interfaz nativa y la navegación con mando.
 
-### 6.2 Clases CSS del Shell y requisitos `WCAG 2.1 AA`
+## 6. Empaquetado en `.vcp` con firma Ed25519
 
-- **Estructura de vista:** `<section class="view">` con cabecera `<div class="view-head"><h1 class="view-title">…</h1><p class="view-subtitle">…</p></div>`.
-- **Contenedores:** `.card`, `.stack`, `.card-row`.
-- **Controles:** `.btn`, `.btn.btn-primary`, `.btn.btn-danger`, `.btn.btn-sm`, `.icon-btn`, `.input`, `.input.input-mono`, `.select`, `.muted`.
-- **Responsive (`360px` – `4K`):** adapta siempre las filas con `flex-wrap: wrap` o grids fluidos. En móvil (`<= 767px`), tus `nav_items` se inyectan automáticamente también en la barra inferior.
-- **Accesibilidad:** área táctil mínima de `44 × 44 px` (`--touch-min: 44px`), `aria-label` descriptivo en botones de solo icono, navegación completa por teclado (`:focus-visible`) y respeto a `prefers-reduced-motion: reduce`.
+Para publicar con una clave propia incluye `SHA256SUMS.pub` en la raíz y en el inventario. Usa una clave pública Ed25519 en formato PEM SubjectPublicKeyInfo. Firma los bytes exactos de `SHA256SUMS`, incluido el salto de línea final, y guarda la firma binaria de 64 bytes en `SHA256SUMS.sig`. Estos dos archivos de control quedan fuera del inventario. Publica por separado la huella SHA-256 de la clave en DER SubjectPublicKeyInfo con 64 dígitos hexadecimales minúsculos. Conserva la misma clave para futuras versiones.
 
----
+La firma oficial sin archivo público y las firmas en Base64 siguen siendo compatibles. La variable heredada `VIDEOCLOUB_PLUGIN_PUBLIC_KEY_PEM` otorga confianza global adicional. Para un editor independiente usa la aprobación limitada al identificador desde el panel.
 
-## 7. API HTTP de Gestión de Plugins (Desarrollo y Pruebas)
+Un paquete SDK v1 sin firma omite tanto `SHA256SUMS.pub` como `SHA256SUMS.sig`. El inventario permite comprobar los archivos pero cualquiera que los modifique también puede regenerarlo. Una firma inválida, una clave sin firma o un inventario incompleto provocan el rechazo del paquete.
 
-| Método | Ruta | Permiso | Descripción |
-|---|---|---|---|
-| `GET` | `/api/v1/plugins` | `ADMIN_TOKEN` | Lista todos los plugins instalados, estado y salud |
-| `GET` | `/api/v1/plugins/ui` | `PUBLIC` | Devuelve los descriptores UI de los plugins activos |
-| `GET` | `/api/v1/plugins/<plugin_id>/health` | `LAN_READ` | Estado de salud aislado del plugin |
-| `GET` | `/api/v1/plugins/<plugin_id>/assets/<path>` | `PUBLIC` | Sirve un asset estático confinado del plugin activo |
-| `POST` | `/api/v1/plugins/upload` | `ADMIN_TOKEN` | Instalación desatendida enviando el binario `.vcp` / `.zip` en el cuerpo |
-| `POST` | `/api/v1/plugins` | `ADMIN_TOKEN` | Instala desde `{"zip_path": "..."}` o `{"source_dir": "..."}` en desarrollo local |
-| `POST` | `/api/v1/plugins/<plugin_id>/enable` | `ADMIN_TOKEN` | Activa un plugin instalado en caliente |
-| `POST` | `/api/v1/plugins/<plugin_id>/disable` | `ADMIN_TOKEN` | Desactiva un plugin en caliente invocando `shutdown()` |
-| `DELETE` | `/api/v1/plugins/<plugin_id>` | `ADMIN_TOKEN` | Desinstala y elimina los archivos del plugin |
-
-### Ejemplos rápidos de prueba con `curl`
-
-```bash
-export VC_URL="http://127.0.0.1:8765"
-export VC_TOKEN="<tu_admin_token>"
-
-# 1. Subir e instalar un paquete .vcp en caliente
-curl -fsS -X POST "${VC_URL}/api/v1/plugins/upload" \
-  -H "X-VideoCloub-Token: ${VC_TOKEN}" \
-  --data-binary @dist/mi-extension.vcp
-
-# 2. Comprobar su salud aislada
-curl -fsS "${VC_URL}/api/v1/plugins/mi-extension/health"
-
-# 3. Desactivar y volver a activar para verificar hot-unload / hot-load
-curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/disable" -H "X-VideoCloub-Token: ${VC_TOKEN}"
-curl -fsS -X POST "${VC_URL}/api/v1/plugins/mi-extension/enable"  -H "X-VideoCloub-Token: ${VC_TOKEN}"
-```
-
----
-
-## 8. Empaquetado en `.vcp` con Integridad `SHA256SUMS`
+El empaquetador necesita Python con `cryptography` y la variable `PLUGIN_SIGNING_KEY_FILE` apuntando a una clave privada Ed25519 PEM fuera del directorio del plugin. Mantén esa clave en el equipo de firma.
 
 Guarda el siguiente script (`build-vcp.sh`) para empaquetar tu plugin de forma reproducible e incluir automáticamente `SHA256SUMS`:
 
@@ -436,48 +204,50 @@ OUT_DIR="${2:-./dist}"
 mkdir -p "${OUT_DIR}"
 
 python3 - "${PLUGIN_DIR}" "${OUT_DIR}" <<'PY'
-import hashlib, json, sys, zipfile
+import hashlib, json, os, re, sys, zipfile
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pathlib import Path
 
 plugin_dir = Path(sys.argv[1]).resolve()
 out_dir = Path(sys.argv[2]).resolve()
+key_path = Path(os.environ["PLUGIN_SIGNING_KEY_FILE"]).resolve()
+if key_path.is_relative_to(plugin_dir):
+    raise ValueError("Guarda la clave privada fuera de la carpeta del plugin")
+key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
+if not isinstance(key, Ed25519PrivateKey):
+    raise TypeError("Se necesita una clave Ed25519")
 manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
+if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,63}", manifest["plugin_id"]):
+    raise ValueError("Identificador de plugin inválido")
 out_vcp = out_dir / f"{manifest['plugin_id']}.vcp"
 
 files = [
     (p, p.relative_to(plugin_dir).as_posix())
     for p in sorted(plugin_dir.rglob("*"))
-    if p.is_file()
+    if p.is_file() and not p.is_symlink() and not p.samefile(key_path)
     and "__pycache__" not in p.parts
     and p.suffix != ".pyc"
     and ".git" not in p.parts
-    and p.name != "SHA256SUMS"
+    and p not in (plugin_dir / "SHA256SUMS", plugin_dir / "SHA256SUMS.sig", plugin_dir / "SHA256SUMS.pub")
+    and p.suffix != ".vcp"
 ]
 
-checksums = []
+public = key.public_key()
+spki = serialization.PublicFormat.SubjectPublicKeyInfo
+pem = public.public_bytes(serialization.Encoding.PEM, spki)
+print("Huella del editor", hashlib.sha256(public.public_bytes(serialization.Encoding.DER, spki)).hexdigest())
+checksums = [f"{hashlib.sha256(pem).hexdigest()}  SHA256SUMS.pub"]
 with zipfile.ZipFile(out_vcp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    zf.writestr("SHA256SUMS.pub", pem)
     for path, rel in files:
         data = path.read_bytes()
         checksums.append(f"{hashlib.sha256(data).hexdigest()}  {rel}")
         zf.writestr(rel, data)
-    zf.writestr("SHA256SUMS", "\n".join(checksums) + "\n")
+    inventory = ("\n".join(checksums) + "\n").encode()
+    zf.writestr("SHA256SUMS", inventory)
+    zf.writestr("SHA256SUMS.sig", key.sign(inventory))
 
 print(f"Paquete generado: {out_vcp} ({out_vcp.stat().st_size} bytes)")
 PY
 ```
-
----
-
-## 9. Checklist de Integración antes de Publicar
-
-Antes de distribuir tu paquete `.vcp` a usuarios finales, verifica todos estos puntos:
-
-1. **`plugin.json` válido** en la raíz con `plugin_id`, `name`, `version`, `description`, `entrypoint` y `ui`.
-2. **Namespace Python único** (ej. `vc_mi_plugin/`) sin módulos genéricos sueltos que puedan colisionar con otros plugins.
-3. **Rutas etiquetadas** con `router.tag_since(before, f"plugin:{self.plugin_id}")` y permisos `Permission.*` correctos (`ADMIN_TOKEN` en toda mutación).
-4. **Salud aislada** implementada vía `health_check()` (sin tocar `/api/v1/system/readiness`).
-5. **Cierre limpio (`shutdown`)** que detiene hilos, sockets y subprocesos sin bloqueos.
-6. **Frontend seguro y nativo:** solo tokens CSS (`var(--...)`), sin CDNs externos, sin `innerHTML` inseguro, con funciones de limpieza (`() => void`) en widgets y slots.
-7. **Perfiles infantiles respetados:** `allow_restricted` configurado conscientemente y comprobación de `ctx.isChild` cuando aplique.
-8. **`SHA256SUMS` incluido** en el paquete `.vcp` y tamaño total `< 50 MiB`.
-9. **Prueba end-to-end completa:** subir `.vcp` desde **Ajustes → Plugins** → comprobar vistas/slots/ajustes → desactivar (comprobar que desaparecen rutas HTTP y elementos del DOM) → reactivar → desinstalar limpiamente.

@@ -15,11 +15,15 @@ Este repositorio público contiene la **documentación oficial**, los **instalad
 - **Perfiles y control parental por PIN:** historial de visionado independiente por persona y perfiles infantiles seguros.
 - **Almacenamiento híbrido cifrado (opcional):** amplía tu capacidad conectando Google Drive, OneDrive, MEGA, S3 o WebDAV con cifrado local `AES-256-CTR + HKDF-SHA256`, cuota controlada y frase de recuperación **BIP-39 (24 palabras)**.
 - **Verificación acústica de idioma e IA (opcional):** confirma automáticamente la variedad de audio (`es-ES` / `es-419`) y desempata fichas usando proveedores en nube o locales (`Ollama`).
-- **Extensible mediante plugins de terceros (`.vcp`):** el núcleo es ligero y estrictamente personal, pero **las posibilidades de VideoCloub se amplían enormemente instalando plugins externos** (oficiales o de la comunidad) arrastrando un archivo `.vcp` en **Ajustes → Plugins**, sin consola ni reinicio.
+- **Plugins de terceros.** Sube el archivo `.vcp` en **Ajustes → Plugins**. Verifica la huella del editor y decide qué permisos conceder. Los servicios auxiliares se instalan por separado.
+
+**Desde la versión 1.8.0**, accede por la red local mediante `https://<IP-del-servidor>:8765`. Consulta cómo [verificar el certificado](docs/guia-instalacion.md#certificado-para-la-red-local). En el propio equipo sigue disponible `http://127.0.0.1:8765`.
 
 ---
 
 ## Documentación oficial
+
+Consulta también la [recuperación de bibliotecas en Google Drive](docs/recuperar-google-drive.md) y el [ejemplo del SDK v1](sdk/example).
 
 | Documento | Qué encontrarás |
 |---|---|
@@ -71,14 +75,11 @@ Para detalles de arranque, `systemd`, firewall y acceso desde otros dispositivos
 
 ---
 
-## Verificación manual de integridad y firma Ed25519
+## Comprobación de las descargas
+
+Descarga el paquete y el archivo `SHA256SUMS.txt` de la [misma versión](https://github.com/pericorl-tech/videocloub-release/releases/latest). En Linux abre la carpeta de descarga y ejecuta el siguiente comando.
 
 ```bash
-# 1. Verificar firma Ed25519 de SHA256SUMS.txt con release-public.key
-openssl pkeyutl -verify -pubin -inkey release-public.key -rawin \
-  -in SHA256SUMS.txt -sigfile <(base64 -d SHA256SUMS.txt.sig)
-
-# 2. Verificar hash SHA-256 del paquete descargado
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 

@@ -42,7 +42,8 @@ El paquete oficial de VideoCloub **ya incluye su propio entorno autocontenido** 
 |---|---|---|
 | **`ffmpeg` y `ffprobe`** | **Muy recomendada** (necesaria para reproducción HLS, subtítulos WebVTT e inspección de vídeo) | Sondeo técnico de archivos multimedia, remux HLS sin recodificar vídeo y extracción de muestras de audio para IA |
 | **`curl` y `tar`** (Linux) / **PowerShell 5.1+** (Windows) | Requerida para el instalador automático | Descarga y verificación SHA-256 de paquetes oficiales |
-| **`openssl`** | Opcional | Verificación manual de la firma criptográfica Ed25519 de las releases |
+| **`openssl`** | Opcional | Comprobar la huella del certificado HTTPS de la red local |
+| **Python 3 y libseccomp2** (Linux) | Para plugins con código Python | El proceso aislado usa `/usr/bin/python3` y `libseccomp.so.2` |
 
 ---
 
@@ -134,7 +135,15 @@ videocloub serve --component server --host 0.0.0.0 --port 8765
 
 Abre tu navegador en:
 - Desde el mismo equipo: `http://127.0.0.1:8765`
-- Desde otro dispositivo en tu red local (móvil, tablet, Smart TV): `http://<IP-DE-TU-EQUIPO>:8765`
+- Desde otro dispositivo en tu red local (móvil, tablet, Smart TV): `https://<IP-DE-TU-EQUIPO>:8765`
+
+#### Certificado para la red local
+
+VideoCloub exige HTTPS con TLS 1.2 o superior para acceder por la red. Actualiza los marcadores de los dispositivos. El servidor rechaza HTTP en la LAN sin redirigir las peticiones. El navegador de escritorio y las comprobaciones del propio equipo siguen usando HTTP en `127.0.0.1`.
+
+En el primer arranque con acceso LAN, el servidor crea un certificado autofirmado en `${data_dir}/secrets/lan.crt` y una clave privada en `${data_dir}/secrets/lan.key`. **No compartas la clave privada.** Comprueba la huella SHA-256 desde el servidor antes de confiar en el certificado en otro dispositivo. Puedes consultarla con `openssl x509 -in /ruta/a/lan.crt -noout -fingerprint -sha256`. Se renueva al arrancar si quedan siete días o menos de validez o cambian las direcciones que debe cubrir. Verifica de nuevo la huella tras una renovación.
+
+Para usar un certificado de confianza, define en el entorno del servicio `VIDEOCLOUB_TLS_CERT` (cadena PEM) y `VIDEOCLOUB_TLS_KEY` (clave privada PEM sin contraseña, legible sólo por el servicio) y reinicia. Si falta uno o son inválidos, el servidor no arranca. Para un nombre DNS personalizado, inclúyelo también en `VIDEOCLOUB_ALLOWED_HOSTS`. Algunos televisores y clientes DLNA o MSX requieren una cadena de confianza reconocida o solo admiten HTTP. Estos últimos no podrán conectarse por la LAN.
 
 ### 2.4 Paso 4: Configurar inicio automático con `systemd` (24/7)
 
@@ -257,6 +266,20 @@ La primera vez, **Windows Defender Firewall** puede preguntarte si deseas permit
 
 Abre tu navegador en `http://127.0.0.1:8765`.
 
+### Comprobar la bóveda de IA y el almacenamiento en Windows
+
+VideoCloub inicia ambos servicios con la aplicación. La comunicación se realiza mediante canalizaciones locales de Windows y no requiere reglas de firewall adicionales. El instalador incluye las dependencias. Si trabajas desde el código fuente, instala `requirements-videocloub.txt` para disponer de `pywin32`.
+
+Para una comprobación independiente, ejecuta estas órdenes desde PowerShell con el servidor detenido y la misma cuenta que usas para arrancarlo.
+
+```powershell
+$vc = "$env:LOCALAPPDATA\VideoCloub\videocloub.exe"
+& $vc serve --check --json
+& $vc storage status --via-socket --json
+```
+
+En la primera respuesta busca `ai_vault` y `storage_broker` en `data.componentes`. Ambos deben indicar `status` igual a `ok`. En la segunda, comprueba que `data.running` vale `true`. Las rutas terminadas en `.sock` identifican la instalación y el servicio. Windows no crea esos archivos. Los procesos que comparten la cuenta de Windows pueden acceder a estos canales. Usa una cuenta dedicada cuando el equipo sea compartido.
+
 ### 3.4 Paso 4: Añadir `videocloub.exe` al `PATH` y arranque automático (opcional)
 
 - **Añadir al `PATH` del usuario** (para escribir `videocloub` en cualquier terminal):
@@ -277,25 +300,20 @@ if ($currentPath -notlike "*$vcDir*") {
 
 ---
 
-## 4. Verificación manual de integridad y firma (Ed25519 + SHA-256)
+## 4. Comprobar la integridad de la descarga
 
-Si prefieres descargar los archivos manualmente desde [Releases](https://github.com/pericorl-tech/videocloub-release/releases), puedes verificar su autenticidad criptográfica usando la clave pública `release-public.key` incluida en `videocloub-release`:
+Descarga `SHA256SUMS.txt` y el paquete de la misma [versión oficial](https://github.com/pericorl-tech/videocloub-release/releases). Comprueba que coincidan las sumas SHA-256 antes de instalar. La firma de los plugins Ed25519 se comprueba por separado en **Ajustes → Plugins**.
 
 ### En Linux
 
 ```bash
-# 1. Verificar firma Ed25519 del manifiesto de checksums
-openssl pkeyutl -verify -pubin -inkey release-public.key -rawin \
-  -in SHA256SUMS.txt -sigfile <(base64 -d SHA256SUMS.txt.sig)
-
-# 2. Verificar la huella SHA-256 del paquete descargado
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
 ### En Windows (PowerShell)
 
 ```powershell
-Get-FileHash .\videocloub-*-windows-amd64.zip -Algorithm SHA256
+Get-ChildItem -File *windows-amd64* | Get-FileHash -Algorithm SHA256
 # Compara el hash resultante con el publicado en SHA256SUMS.txt
 ```
 
@@ -313,16 +331,25 @@ VideoCloub separa siempre el **programa** de tus **datos y archivos multimedia**
 | **Datos y BD SQLite** | `~/.local/share/videocloub` | `/var/lib/videocloub` | `%USERPROFILE%\.local\share\videocloub` (configurable vía `VIDEOCLOUB_DATA_DIR`) |
 | **Secretos y credenciales** | `${data_dir}/secrets/` (`0700`) | `/var/lib/videocloub/secrets/` (`0700`) | `${data_dir}\secrets\` |
 | **Plugins instalados (`.vcp`)** | `${data_dir}/plugins/` | `/var/lib/videocloub/plugins/` | `${data_dir}\plugins\` |
+| **Estado y claves de plugins** | `${data_dir}/plugin-private/` | `/var/lib/videocloub/plugin-private/` | `${data_dir}\plugin-private\` |
 | **Caché HLS temporal** | `~/.cache/videocloub/hls` | `/var/cache/videocloub/hls` | `%USERPROFILE%\.cache\videocloub\hls` |
 
 > [!TIP]
 > Puedes cambiar la ubicación de datos en cualquier plataforma definiendo la variable de entorno `VIDEOCLOUB_DATA_DIR` (por ejemplo, `VIDEOCLOUB_DATA_DIR=D:\VideoCloubData` en Windows o `VIDEOCLOUB_DATA_DIR=/srv/videocloub` en Linux).
 
+### Requisitos opcionales para plugins
+
+Para importar vídeos o analizar audio con plugins, comprueba que `ffprobe -version` funciona con la cuenta del servidor. En Windows Server Core utiliza una compilación compatible con los componentes instalados. En la VM de pruebas funcionó FFprobe 7.1.3 compilado sin dispositivos de captura (`--disable-avdevice`). Las importaciones requieren que la raíz local admita enlaces físicos, por ejemplo NTFS en Windows.
+
+El [SDK v1](desarrollo-plugins.md) ejecuta los módulos Python en Linux mediante `/usr/bin/python3` y `libseccomp.so.2`. En Debian o Ubuntu puedes instalarlos con `sudo apt install python3 libseccomp2`. El binario para Windows x64 incluye su propio intérprete. Requiere un perfil de usuario cargado, una carpeta temporal local con permisos NTFS y compatibilidad con AppContainer de privilegios reducidos (LPAC) y Job Objects. Si el sistema impide crear o verificar el aislamiento, el núcleo bloquea la ejecución del módulo. Para usar [`service.invoke`](desarrollo-plugins.md#5-servicio-auxiliar-opcional), configura un socket Unix en Linux o una canalización local con nombre en Windows. Los paquetes que sólo aportan interfaz web no necesitan estas dependencias.
+
+En la LAN usa una sesión administrativa o un perfil adulto desbloqueado para gestionar plugins. Los servicios auxiliares de plugins requieren instalación independiente y un canal local configurado por el administrador. Protege las copias del directorio `plugin-private` porque incluye la clave maestra de las credenciales de plugins.
+
 ### 5.2 Puertos de red
 
 | Puerto / Canal | Protocolo | Uso |
 |---|---|---|
-| **`8765`** (por defecto) | HTTP/TCP | Interfaz web SPA, API `/api/v1/*` y streaming directo/HLS |
+| **`8765`** (por defecto) | HTTPS en LAN, HTTP en loopback | Interfaz web SPA, API `/api/v1/*` y streaming directo/HLS |
 | **SSDP `1900`** (opcional) | UDP (LAN) | Descubrimiento DLNA para Smart TVs en la red local |
 
 ---

@@ -265,6 +265,15 @@ if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
   exit 2
 fi
 
+if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "Error: repositorio de releases inválido '$REPO'." >&2
+  exit 2
+fi
+if [[ -n "$VERSION" ]] && ! [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+  echo "Error: versión inválida '$VERSION' (esperado p. ej. v1.7.17)." >&2
+  exit 2
+fi
+
 if [[ -z "$BIND_HOST" ]]; then
   lan_access="$(ask_yes_no "¿Permitir acceso desde otros dispositivos de tu red local (móvil, TV, tablet)?" "yes")"
   if [[ "$lan_access" == "yes" ]]; then
@@ -272,6 +281,10 @@ if [[ -z "$BIND_HOST" ]]; then
   else
     BIND_HOST="127.0.0.1"
   fi
+fi
+if ! [[ "$BIND_HOST" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3}|localhost|::|::1|[0-9A-Fa-f:]+)$ ]]; then
+  echo "Error: dirección --host inválida '$BIND_HOST' (usa una IP válida o localhost)." >&2
+  exit 2
 fi
 
 if [[ -z "$ENABLE_SYSTEMD" ]]; then
@@ -340,10 +353,10 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 if [[ -z "$VERSION" ]]; then
   echo "-> Consultando última versión disponible en ${REPO}..."
   MANIFEST_URL="https://github.com/${REPO}/releases/latest/download/manifest-latest.json"
-  curl -fsSL "$MANIFEST_URL" -o "${TMP_DIR}/manifest.json"
+  curl --proto '=https' --tlsv1.2 -fsSL "$MANIFEST_URL" -o "${TMP_DIR}/manifest.json"
   VERSION="$(grep -oE '"tag"[[:space:]]*:[[:space:]]*"[^"]+"' "${TMP_DIR}/manifest.json" | head -n 1 | cut -d'"' -f4)"
-  if [[ -z "$VERSION" ]]; then
-    echo "Error: no se pudo determinar la última versión desde ${MANIFEST_URL}." >&2
+  if [[ -z "$VERSION" ]] || ! [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+    echo "Error: no se pudo determinar una versión válida desde ${MANIFEST_URL}." >&2
     exit 1
   fi
 fi
@@ -353,13 +366,13 @@ VER_NO_V="${VERSION#v}"
 ARCHIVE_NAME="videocloub-${VER_NO_V}-linux-${ARCH}.tar.gz"
 
 echo "-> Descargando SHA256SUMS.txt y ${ARCHIVE_NAME} (${VERSION})..."
-curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
-curl -fL --progress-bar "${BASE_URL}/${ARCHIVE_NAME}" -o "${TMP_DIR}/${ARCHIVE_NAME}"
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
+curl --proto '=https' --tlsv1.2 -fL --progress-bar "${BASE_URL}/${ARCHIVE_NAME}" -o "${TMP_DIR}/${ARCHIVE_NAME}"
 
 echo "-> Verificando integridad criptográfica SHA-256..."
 (
   cd "$TMP_DIR"
-  grep "  ${ARCHIVE_NAME}$" SHA256SUMS.txt | sha256sum -c -
+  grep -F "  ${ARCHIVE_NAME}" SHA256SUMS.txt | sha256sum -c -
 )
 
 # ---------------------------------------------------------------------------
@@ -371,7 +384,8 @@ if [[ "$INSTALL_SCOPE" == "system" ]]; then
   echo "-> Instalando en ${INSTALL_DIR}..."
   run_as_root rm -rf "$INSTALL_DIR"
   run_as_root mkdir -p "$INSTALL_DIR"
-  run_as_root tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  run_as_root tar --no-same-owner --no-same-permissions -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  run_as_root chmod 755 "${INSTALL_DIR}/videocloub"
   run_as_root ln -sf "${INSTALL_DIR}/videocloub" "$BIN_LINK"
 else
   INSTALL_DIR="${HOME}/.local/opt/videocloub"
@@ -380,7 +394,8 @@ else
   echo "-> Instalando en ${INSTALL_DIR}..."
   rm -rf "$INSTALL_DIR"
   mkdir -p "$INSTALL_DIR" "$BIN_DIR"
-  tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  tar --no-same-owner --no-same-permissions -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "$INSTALL_DIR" --strip-components=1
+  chmod 755 "${INSTALL_DIR}/videocloub"
   ln -sf "${INSTALL_DIR}/videocloub" "$BIN_LINK"
 fi
 
@@ -392,6 +407,16 @@ echo "-> Validando binario instalado..."
 # ---------------------------------------------------------------------------
 if [[ "$ENABLE_SYSTEMD" == "yes" ]]; then
   if [[ "$INSTALL_SCOPE" == "system" ]]; then
+    SERVICE_USER="videocloub"
+    DATA_DIR="/var/lib/videocloub"
+    if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
+      echo "-> Creando usuario de sistema sin privilegios '${SERVICE_USER}'..."
+      run_as_root useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin --user-group "$SERVICE_USER"
+    fi
+    run_as_root mkdir -p "$DATA_DIR"
+    run_as_root chown -R "${SERVICE_USER}:${SERVICE_USER}" "$DATA_DIR"
+    run_as_root chmod 750 "$DATA_DIR"
+
     UNIT_PATH="/etc/systemd/system/videocloub-server.service"
     echo "-> Configurando servicio systemd de sistema (${UNIT_PATH})..."
     cat <<EOF | run_as_root tee "$UNIT_PATH" >/dev/null
@@ -402,10 +427,18 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+User=${SERVICE_USER}
+Group=${SERVICE_USER}
 ExecStart=${BIN_LINK} serve --component server --host ${BIND_HOST} --port ${PORT}
 Restart=on-failure
 RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=${DATA_DIR}
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=VIDEOCLOUB_DATA_DIR=${DATA_DIR}
 
 [Install]
 WantedBy=multi-user.target
@@ -483,7 +516,7 @@ echo "  ¡VideoCloub ${VERSION} instalado correctamente!"
 echo "=================================================================="
 echo "  Acceso local     : http://127.0.0.1:${PORT}"
 if [[ "$BIND_HOST" == "0.0.0.0" && -n "$LAN_IP" ]]; then
-  echo "  Acceso red local : http://${LAN_IP}:${PORT}"
+  echo "  Acceso red local : https://${LAN_IP}:${PORT}"
 fi
 if [[ "$INSTALL_APP_MENU" == "yes" ]]; then
   echo "  Modo aplicación  : Busca 'VideoCloub' en tu Menú de Aplicaciones"

@@ -1,0 +1,17 @@
+{
+  "plugin_id": "contador",
+  "name": "Contador personal",
+  "version": "1.0.0",
+  "description": "Guarda un contador independiente para cada perfil adulto.",
+  "capabilities": ["counter"],
+  "sdk": {"version": 1, "runtime": "isolated-process", "updates": "host"},
+  "entrypoint": "plugin:Counter",
+  "permissions": {"required": ["ui.register", "storage.private"], "optional": []},
+  "limits": {"cpu_seconds": 1, "memory_mb": 64, "timeout_seconds": 2},
+  "ui": {
+    "runtime": "sandboxed-frame",
+    "bridge": "videocloub-sdk-v1",
+    "module": "counter.js",
+    "nav_items": [{"id": "home", "label": "Contador"}]
+  }
+}
