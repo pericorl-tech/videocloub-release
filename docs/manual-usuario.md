@@ -162,7 +162,11 @@ Puedes instalar y autorizar plugins desde **Ajustes → Plugins** sin reiniciar 
 6. Revisa los permisos obligatorios, marca los opcionales que quieras conceder y pulsa **Autorizar y activar**. El código Python requiere Linux con Python 3 y libseccomp o Windows x64 con AppContainer de privilegios reducidos. Los perfiles infantiles no tienen acceso.
 7. Para actualizar, sube una versión superior con el mismo identificador. Un plugin firmado debe conservar la clave de su editor. Cada actualización requiere volver a autorizar los permisos. **Retirar confianza** desactiva el plugin y elimina sus permisos.
 
-**Paquetes sin firma o de editor sin aprobar.** El modo restringido permite autorizar la interfaz aislada de ese archivo concreto. Si el plugin necesita un servicio auxiliar, instálalo por separado y configura el canal local antes de activar el plugin. La excepción para servicios requiere que el plugin admita la revocación, que indiques las acciones permitidas y que aceptes el acceso a la actividad anterior del perfil. El servicio puede usar la red y el disco. Consulta la [guía del SDK](desarrollo-plugins.md#confianza-y-permisos).
+**Servicio incluido en el plugin.** Desde VideoCloub 1.9.0 basta con subir un único paquete firmado. Si el editor es oficial o lo has aprobado para ese plugin, **Autorizar y activar** permite ejecutar su servicio con acceso a la red y a su carpeta privada. VideoCloub lo configura e inicia automáticamente. Al desactivar el plugin o retirarle la confianza, el servicio se detiene. La carpeta de datos se conserva incluso tras desinstalar el plugin.
+
+Si ya habías configurado un servicio externo, VideoCloub sigue usándolo. Consulta [cómo cambiar al servicio incluido](guia-instalacion.md#requisitos-opcionales-para-plugins). Los datos de ambos servicios se guardan por separado.
+
+**Paquetes sin firma o de editor sin aprobar.** El modo restringido permite autorizar la interfaz aislada de ese archivo concreto. Este modo bloquea el servicio incluido. Solo puedes usar un servicio externo instalado y configurado por separado. La excepción para servicios requiere que el plugin admita la revocación, que indiques las acciones permitidas y que aceptes el acceso a la actividad anterior del perfil. El servicio puede usar la red y el disco. Consulta la [guía del SDK](desarrollo-plugins.md#confianza-y-permisos).
 
 **Al actualizar el núcleo**, los plugins antiguos incompatibles o con contenido alterado quedan desactivados. Obtén una versión compatible del desarrollador antes de volver a activarlos.
 

@@ -15,7 +15,7 @@ Este repositorio público contiene la **documentación oficial**, los **instalad
 - **Perfiles y control parental por PIN:** historial de visionado independiente por persona y perfiles infantiles seguros.
 - **Almacenamiento híbrido cifrado (opcional):** amplía tu capacidad conectando Google Drive, OneDrive, MEGA, S3 o WebDAV con cifrado local `AES-256-CTR + HKDF-SHA256`, cuota controlada y frase de recuperación **BIP-39 (24 palabras)**.
 - **Verificación acústica de idioma e IA (opcional):** confirma automáticamente la variedad de audio (`es-ES` / `es-419`) y desempata fichas usando proveedores en nube o locales (`Ollama`).
-- **Plugins de terceros.** Sube el archivo `.vcp` en **Ajustes → Plugins**. Verifica la huella del editor y decide qué permisos conceder. Los servicios auxiliares se instalan por separado.
+- **Plugins de terceros.** Sube el archivo `.vcp` en **Ajustes → Plugins**. Verifica la huella del editor y decide qué permisos conceder. Desde VideoCloub 1.9.0, los [servicios incluidos](docs/desarrollo-plugins.md#servicio-incluido-en-el-vcp) en paquetes firmados se configuran e inician al autorizarlos. Los servicios externos ya configurados conservan la prioridad.
 
 **Desde la versión 1.8.0**, accede por la red local mediante `https://<IP-del-servidor>:8765`. Consulta cómo [verificar el certificado](docs/guia-instalacion.md#certificado-para-la-red-local). En el propio equipo sigue disponible `http://127.0.0.1:8765`.
 

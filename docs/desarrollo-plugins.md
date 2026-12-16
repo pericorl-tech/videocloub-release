@@ -4,7 +4,7 @@ El [ejemplo completo](../sdk/example) implementa un contador por perfil. Copia e
 
 ## 1. Contrato del paquete
 
-Un `.vcp` es un ZIP con inventario obligatorio `SHA256SUMS`. Admite los archivos en la raíz o dentro de una única carpeta. Incluye `plugin.json`, los módulos Python en UTF-8 y la interfaz en `assets/`. Quedan excluidos los enlaces, puntos de reanálisis, bytecode, archivos especiales y archivos fuera del inventario. Usa rutas portables, sin nombres de dispositivo de Windows, dos puntos, puntos o espacios finales ni entradas que sólo se distingan por mayúsculas. Los máximos son 50 MiB comprimidos, 150 MiB extraídos, 2000 entradas, 64 KiB de manifiesto, 8 MiB de Python y 2 MiB por recurso web.
+Un `.vcp` es un ZIP con inventario obligatorio `SHA256SUMS`. Admite los archivos en la raíz o dentro de una única carpeta. Incluye `plugin.json`, los módulos Python en UTF-8 y la interfaz en `assets/`. Quedan excluidos los enlaces, puntos de reanálisis, bytecode, archivos especiales y archivos fuera del inventario. Usa rutas portables, sin nombres de dispositivo de Windows, dos puntos, puntos o espacios finales ni entradas que sólo se distingan por mayúsculas. Los máximos son 50 MiB comprimidos, 150 MiB extraídos, 2000 entradas, 64 KiB de manifiesto, 8 MiB de Python para el proceso efímero y 2 MiB por recurso web.
 
 Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cumple `[a-z0-9][a-z0-9_-]{1,63}`. La versión admite entre uno y cuatro componentes numéricos. `capabilities` anuncia funciones para descubrimiento. El núcleo sólo concede acceso mediante `permissions.required` y `permissions.optional`. Los permisos obligatorios desconocidos impiden la activación. Los opcionales se conceden individualmente.
 
@@ -14,7 +14,7 @@ Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cu
 | `storage.private` | `context.storage` es un diccionario JSON de hasta 64 KiB por plugin y perfil. Los cambios se guardan al terminar correctamente. |
 | `library.read` | `context.library` contiene hasta 20 películas y 20 series filtradas por la política parental. Sólo incluye `id`, `title`, `year` y `media_type`. Habilita la proyección de ficha en los slots. |
 | `credentials.use` | `context.sign(nombre, mensaje)` solicita una firma HMAC-SHA256 sobre UTF-8. La respuesta HTTP añade `signature` hexadecimal. El secreto permanece en el núcleo. Usa claves exclusivas de esa integración. |
-| `service.invoke` | Una operación por invocación sobre un servicio independiente previamente configurado por el administrador. |
+| `service.invoke` | Una operación por invocación sobre el servicio incluido o sobre un canal externo autorizado. |
 | `library.availability` | Consulta la disponibilidad de una obra y sus episodios por ID local. |
 | `library.import` | Publica vídeo de un servicio en la biblioteca compartida. También requiere `service.invoke`. |
 | `service.lifecycle` | Avisa al servicio al retirar una autorización. |
@@ -113,7 +113,30 @@ Los datos están en `<data_dir>/plugin-private`. Las claves se cifran con AES-GC
 
 ## 5. Servicio auxiliar opcional
 
-Para operaciones largas instala por separado un servicio con permisos y cuotas propios. En **Linux**, en el entorno del servidor establece, por ejemplo, `VIDEOCLOUB_PLUGIN_SOCKET_MI_PLUGIN=/run/mi-plugin/api.sock` para `mi-plugin`. Usa un directorio protegido y comprueba la identidad del cliente en el servicio. El nombre de variable emplea el ID en mayúsculas con guiones convertidos a guiones bajos. Si el ID original contiene `_`, el sufijo es `_` seguido de los bytes del ID en hexadecimal minúsculo.
+### Servicio incluido en el VCP
+
+Para habilitar el arranque automático en VideoCloub 1.9.0 o posterior, incluye `service/service.py` y todas sus dependencias en el inventario firmado. Declara estos campos en el manifiesto y añade los permisos de la interfaz si procede.
+
+```json
+{
+  "managed_service": {"runtime":"python3.12","entrypoint":"service.py"},
+  "permissions": {"required":["service.invoke","service.lifecycle"]}
+}
+```
+
+La instalación deja el plugin desactivado. En **Ajustes → Plugins** revisa la huella y aprueba al editor si lo reconoces. **Autorizar y activar** concede al servicio acceso a la red y a su directorio privado. Solo admite editores oficiales o aprobados para el ID concreto. El servicio puede ejecutar código nativo, comunicarse con otros equipos y conservar la actividad de los perfiles. Comprueba su procedencia y las políticas de red y almacenamiento del servidor.
+
+La API devuelve `service_mode: "managed"` si el servicio va a iniciarse automáticamente. Envía `allow_managed_service: true` junto con la revisión y los permisos a `/enable`. El núcleo prepara el estado por plugin y huella, comprueba los archivos y ejecuta el servicio con `--stdio --directory <datos> --revision <revisión>`. El binario de VideoCloub incluye CPython 3.12. En desarrollo usa Python 3.12. En Linux se requiere una cuenta sin privilegios, Landlock ABI 3 y libseccomp. En Windows x64 se usa un proceso LPAC con capacidades de Internet y un límite de un proceso. Si falla el aislamiento o el arranque, el plugin queda desactivado.
+
+Lee una línea JSON UTF-8 de stdin por solicitud y escribe una sola línea en stdout con vaciado inmediato del búfer. El sobre siempre incluye `revision`. Reserva el perfil cero para el núcleo. Responde a `sdk.ready` tras inicializarte en un máximo de 15 segundos. En `sdk.shutdown` confirma y termina. Ambas acciones reciben `payload={}` y esperan `{"result":{"ok":true}}`. Termina también al cerrarse stdin. Tras una caída, la siguiente llamada reinicia el proceso sin repetir la orden fallida.
+
+Al cerrar VideoCloub se conserva la autorización. Al desactivar, actualizar, retirar la confianza o desinstalar, el núcleo intenta `sdk.lifecycle` y detiene el proceso aunque falle la notificación. Comprueba la revisión antes de restaurar tareas. La carpeta de datos permanece tras la desinstalación. Cambiar de editor crea otra carpeta.
+
+### Servicio externo
+
+Un canal configurado por el administrador antes de la activación tiene prioridad y la API indica `service_mode: "external"`. Para usar el servicio incluido, desactiva el plugin, retira la configuración externa y reinicia el servidor antes de autorizarlo. No se migran datos entre servicios.
+
+Para operaciones largas también puedes instalar por separado un servicio con permisos y cuotas propios. En **Linux**, en el entorno del servidor establece, por ejemplo, `VIDEOCLOUB_PLUGIN_SOCKET_MI_PLUGIN=/run/mi-plugin/api.sock` para `mi-plugin`. Usa un directorio protegido y comprueba la identidad del cliente en el servicio. El nombre de variable emplea el ID en mayúsculas con guiones convertidos a guiones bajos. Si el ID original contiene `_`, el sufijo es `_` seguido de los bytes del ID en hexadecimal minúsculo.
 
 En **Windows x64**, asigna a la misma variable el nombre de una canalización local de mensajes. Para `mi-plugin` usa `\\.\pipe\videocloub-mi-plugin` y, si necesitas distinguir instalaciones, añade un punto y un sufijo de hasta 48 letras minúsculas ASCII, dígitos, guiones o guiones bajos. Ejemplo en la sesión de PowerShell que inicia VideoCloub.
 
