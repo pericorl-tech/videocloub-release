@@ -362,23 +362,54 @@ En la LAN usa una sesión administrativa o un perfil adulto desbloqueado para ge
 
 ### 6.1 Cómo actualizar
 
-Las actualizaciones oficiales se publican en el repositorio público **`pericorl-tech/videocloub-release`**.
+Desde VideoCloub 1.9.1, **Ajustes → Opciones avanzadas → Estado y mantenimiento → Comprobar actualizaciones** distingue el código fuente del binario que está ejecutando el servidor. Haz una copia de seguridad antes de actualizar y termina las reproducciones y los trabajos pendientes.
 
-- **Comprobar desde la interfaz web:** ve a **Ajustes → Opciones avanzadas → Estado y mantenimiento** y pulsa **Comprobar actualizaciones**.
-- **Comprobar o actualizar desde la terminal (Linux):**
-  ```bash
-  # Solo comprobar si hay una versión nueva
-  videocloub update --from-release --check
+**Linux con systemd.** El panel comprueba la unidad, su proceso principal, el ejecutable y el puerto indicado por `--port`. El ejecutable debe ocupar una carpeta exclusiva para esa instancia, con `videocloub`, `_internal` y, opcionalmente, `deploy`. Guarda los datos, los archivos de configuración y las copias fuera de esa carpeta. La verificación necesita acceso local a `http://127.0.0.1:PUERTO/api/v1/health`. En la LAN se mantiene HTTPS.
 
-  # Descargar, verificar SHA-256 y actualizar el binario (añade --system si instalaste en /opt/videocloub)
-  videocloub update --from-release
-  systemctl --user restart videocloub.service
-  ```
-- **O bien volver a ejecutar el instalador oficial** (Linux y Windows):
-  1. *(Recomendado)* Crea una copia de seguridad rápida desde **Ajustes → Copias de seguridad** o con `videocloub backup create --label pre-update`.
-  2. Detén el servicio (`systemctl --user stop videocloub.service` en Linux o cierra la ventana en Windows).
-  3. Ejecuta de nuevo `install.sh` (Linux) o `install.ps1` (Windows): sustituirá únicamente el binario manteniendo intactos tu base de datos, ajustes, plugins y biblioteca.
-  4. Vuelve a iniciar VideoCloub. Las migraciones de base de datos se aplican automáticamente al arrancar.
+- En una unidad de usuario, el panel ejecuta el actualizador mediante `systemd-run --user`. También puedes ejecutar `~/.local/bin/videocloub update --from-release --user --unit videocloub.service`.
+- En una unidad de sistema, el administrador puede habilitar una vez el botón del panel. Para la instalación estándar, confirma primero la cuenta del servicio con `systemctl show videocloub-server.service -p User`. Sustituye `videocloub` por esa cuenta si difiere.
+
+```bash
+sudo /opt/videocloub/deploy/enable-instance-updates.sh /opt/videocloub/videocloub videocloub videocloub-server.service
+```
+
+El asistente requiere un paquete oficial verificado bajo `/opt`, propiedad de root y sin escritura de grupo u otros. Crea un socket local por unidad, accesible a la cuenta del servidor. Cualquier proceso de esa cuenta puede solicitar la última versión oficial. La unidad de actualización fija el comando y los servicios que puede reiniciar. El servidor sigue sin privilegios de administrador. Para retirar el acceso del panel, usa `sudo systemctl disable --now videocloub-update-videocloub-server.socket`.
+
+También puedes actualizar directamente con `sudo /opt/videocloub/videocloub update --from-release --system --unit videocloub-server.service`. Usa `--check` para consultar la versión disponible sin instalarla. En Windows, cierra VideoCloub y ejecuta el instalador oficial de la versión elegida.
+
+**Qué se comprueba.** La descarga se verifica mediante SHA-256 y una prueba de versión. El actualizador intercambia las carpetas de programa, reinicia las unidades seleccionadas y comprueba la versión servida y el cambio de proceso. Si falla el arranque, intenta restaurar el programa anterior y volver a iniciar las mismas unidades. La reversión del programa no deshace migraciones de la base de datos. El último resultado se guarda junto a la carpeta de programa, en `.<carpeta>.update.json`. Si el panel pierde la conexión, comprueba los registros de la unidad y la versión en el puerto de esa instancia.
+
+#### Migración de una instalación personalizada desde Python
+
+Una instancia iniciada con `python3 -m videocloub` requiere actualizar el árbol original con su gestor de despliegue o migrar una vez al binario. Antes de migrar, revisa las modificaciones locales y conserva una copia del código, las unidades y los datos. El binario oficial puede carecer de funciones añadidas localmente. Evita usar el instalador estándar sobre un servidor que aloja varias instancias.
+
+1. Descarga el TAR.GZ de tu arquitectura y comprueba la suma SHA-256. Extrae el paquete con `--strip-components=1` en una carpeta nueva y exclusiva, por ejemplo `/opt/mi-instancia/app`. Comprueba la salida de `/opt/mi-instancia/app/videocloub --version`.
+2. Identifica las unidades con `systemctl cat`. Conserva su usuario, entorno, directorio de trabajo, dependencias, puerto y argumentos. Si hay un servicio de almacenamiento propio, migra ambos al mismo paquete. Mantén los programas auxiliares de otras aplicaciones en sus rutas originales.
+3. En archivos de reemplazo de systemd exclusivos de cada unidad, vacía `ExecStart` y sustituye solo el intérprete y el módulo Python por el ejecutable. En este ejemplo las unidades son de sistema y el puerto es 8766.
+
+```ini
+# mi-instancia-web.service.d/90-binario.conf
+[Service]
+ExecStart=
+ExecStart=/opt/mi-instancia/app/videocloub serve --component server --host 0.0.0.0 --port 8766
+Environment=VIDEOCLOUB_UPDATE_BROKER_UNIT=mi-instancia-broker.service
+```
+
+```ini
+# mi-instancia-broker.service.d/90-binario.conf
+[Service]
+ExecStart=
+ExecStart=/opt/mi-instancia/app/videocloub serve --component storage-broker
+```
+
+4. Ejecuta `sudo systemctl daemon-reload`, reinicia primero el servicio de almacenamiento y luego el servidor de esa instancia. Verifica la versión con `curl -fsS http://127.0.0.1:8766/api/v1/health` y comprueba el acceso, la biblioteca y los plugins. Si falla esta primera migración, retira solo los archivos de reemplazo que acabas de crear, recarga systemd y vuelve a iniciar las unidades originales.
+5. Tras comprobar el arranque, habilita las siguientes actualizaciones desde el panel con la cuenta real y los nombres exactos de las unidades.
+
+```bash
+sudo /opt/mi-instancia/app/deploy/enable-instance-updates.sh /opt/mi-instancia/app/videocloub videocloub mi-instancia-web.service mi-instancia-broker.service
+```
+
+Si no utilizas un servicio de almacenamiento separado, omite su unidad y la variable `VIDEOCLOUB_UPDATE_BROKER_UNIT`. Para unidades de usuario emplea `systemctl --user` y una carpeta de programa propia con permisos de escritura. El asistente de socket se utiliza solo en instalaciones de sistema.
 
 ### 6.2 Cómo desinstalar
 
