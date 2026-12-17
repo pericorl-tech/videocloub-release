@@ -21,6 +21,7 @@ Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cu
 | `service.lifecycle` | Avisa al servicio al retirar una autorización. |
 | `playback.register` | Reproduce rangos disponibles mediante el núcleo. También requiere `service.invoke`. |
 | `library.catalog` | Entrega fichas y fuentes propias al servicio durante 12 horas renovables. Requiere `service.invoke`. |
+| `library.background` | Opcional. Renueva automáticamente el [canal de fuentes](sdk-fuentes.md#servicio-en-segundo-plano) mientras siga autorizado. Requiere `library.catalog`, `service.invoke` y `service.lifecycle`. |
 | `library.source.read` | Permite al servicio copiar vídeo local y de nube por rangos. Requiere `library.catalog` y `service.invoke`. |
 | `playback.external` | Admite títulos externos sin ficha local. Requiere `playback.register` y `service.invoke`. |
 | `ai.rank` | Puntúa coincidencias de texto con el modelo de metadatos. Cada consulta exige confirmación y puede generar costes. Funciona sin `service.invoke`. |
@@ -205,7 +206,7 @@ Con `service.invoke`, termina la acción Python con `return context.service(acti
 {"version":1,"plugin_id":"mi-plugin","profile_id":1,"action":"status","payload":{}}
 ```
 
-El servicio debe verificar identidad, perfil, acción y parámetros. Responde en menos de 5 segundos con una línea `{"result":...}` o `{"error":"..."}` de hasta 256 KiB. Para trabajos largos devuelve un identificador y consulta su estado en llamadas posteriores. La desactivación bloquea nuevas operaciones. El servicio independiente es responsable de cancelar las tareas ya aceptadas.
+El servicio debe verificar identidad, perfil, acción y parámetros. Responde en menos de 5 segundos con una línea `{"result":...}` o `{"error":"..."}` de hasta 256 KiB. Sólo las llamadas internas a `sdk.asset.read` de un servicio independiente disponen de hasta 30 segundos por bloque, incluida la conexión. El plazo no se reinicia al recibir una respuesta parcial. Para trabajos largos devuelve un identificador y consulta su estado en llamadas posteriores. La desactivación bloquea nuevas operaciones. El servicio independiente es responsable de cancelar las tareas ya aceptadas.
 
 El [contrato de fuentes](sdk-fuentes.md) detalla el canal privado de servicio, sus límites específicos y la reproducción de títulos externos. Las consultas de fuentes sólo viajan por ese canal.
 
@@ -250,6 +251,7 @@ Si hay alguna ampliación concedida, el sobre del servicio incluye también `rev
 Las posiciones son bytes. Los rangos incluyen el inicio y excluyen el final. Se admiten hasta 128 rangos ordenados sin solapamientos. Un archivo completo puede omitirlos. Responde con exactamente los bytes solicitados en Base64 estándar, hasta 128 KiB de datos binarios por bloque.
 
 - La importación admite MP4, MKV y WebM completos de hasta 32 GiB. Comprueba el tamaño, SHA-256, el episodio y el flujo de vídeo con FFprobe. El núcleo elige la primera raíz local del tipo de obra, exige permiso de escritura y publica mediante enlace físico en el mismo volumen. Repetir la misma importación conserva el ID mientras se mantengan la raíz, el archivo y la asociación. El catálogo es compartido y mantiene su política de edad.
+- Para [AVI externo completo](sdk-fuentes.md#reproducción-externa), el núcleo convierte el vídeo a MP4 progresivo con FFmpeg. La URL permite iniciar conexiones durante 15 minutos. Cada sesión abierta puede continuar hasta seis horas mientras se mantenga autorizada. Para permitir [saltos por tiempo](sdk-fuentes.md#búsqueda-temporal-en-avi) en AVI indexados, incluye `duration_seconds` en `sdk.asset.describe` y admite lecturas en cualquier orden.
 - El enlace de reproducción caduca a los 15 minutos. El cliente HTTP necesita la autorización habitual. Cada solicitud vuelve a consultar los rangos y sólo entrega datos hasta el siguiente hueco. Un inicio no disponible devuelve HTTP 416. El navegador debe admitir el contenedor y los códecs. No hay transcodificación de archivos parciales.
 - La tarea de IA admite un MP3 completo de hasta 512 KiB y 60 segundos. El núcleo limita el plugin a 12 solicitudes por hora y aplica además la política de la bóveda. La muestra puede enviarse al proveedor configurado.
 - Con `service.lifecycle` el núcleo envía la revisión saliente y `profile_id=0` para todas sus sesiones. Los eventos son `revoked`, `updated`, `disabled` y `uninstalled`. El servicio debe detener los trabajos e invalidar la revisión de forma idempotente. El núcleo revoca localmente aunque el aviso falle. El envío se intenta una vez. Un servicio externo desconectado debe aplicar su propia caducidad.
