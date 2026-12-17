@@ -57,7 +57,7 @@ Usa `await ctx.invoke(action, payload = {})` para recibir el valor de `result`. 
 
 Usa `ctx.permissions` en JavaScript para consultar las concesiones activas. Con `library.availability` o `library.read`, `ctx.card.media_item_id` identifica la obra cuando la ficha tiene ID local. En fichas externas ya enlazadas también puede estar en `ctx.card.local_media_item_id`. Nunca conviertas un ID del proveedor en un ID local.
 
-### Acciones desde una ficha en VideoCloub 1.10.0
+### Acciones desde una ficha en VideoCloub 1.10.1
 
 Con `library.read`, `ctx.card.title` y `canonical_title` tienen los espacios normalizados. `external_id` identifica la obra en el proveedor cuando se conoce. Para series, `episodes` contiene hasta 1000 entradas `{season, episode, available}` ordenadas por temporada y capítulo. Comprueba `episodes_complete` antes de ofrecer una selección completa. Vale `false` si faltan datos, hay inconsistencias o se ha recortado la lista. Usa `ctx.season` y `ctx.episode` para la fila seleccionada, que puede quedar fuera de esa lista.
 
