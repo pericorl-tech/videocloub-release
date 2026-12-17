@@ -23,6 +23,7 @@ Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cu
 | `library.catalog` | Entrega fichas y fuentes propias al servicio durante 12 horas renovables. Requiere `service.invoke`. |
 | `library.source.read` | Permite al servicio copiar vídeo local y de nube por rangos. Requiere `library.catalog` y `service.invoke`. |
 | `playback.external` | Admite títulos externos sin ficha local. Requiere `playback.register` y `service.invoke`. |
+| `ai.rank` | Puntúa coincidencias de texto con el modelo de metadatos. Cada consulta exige confirmación y puede generar costes. Funciona sin `service.invoke`. |
 | `ai.execute` | Solicita identificación de idioma por la bóveda de IA. También requiere `service.invoke`. Puede generar costes. |
 | `events.subscribe` | Consulta cambios de obras visibles para el perfil. |
 | `tv.actions` | Expone acciones declarativas en las fichas de Web TV. |
@@ -84,6 +85,27 @@ export function mountSlot(id, host, ctx) {
 Si existe `ctx.ensureLocalCard`, llama a `const { media_item_id } = await ctx.ensureLocalCard()` al confirmar la acción desde la ficha o su página de destino. El núcleo selecciona la obra, pide confirmación si es externa, incorpora sus metadatos una sola vez y actualiza `ctx.card.media_item_id`. Esta operación requiere `library.adopt`. La importación de vídeo requiere su propio permiso `library.import`. Si el usuario cancela o se pierde la autorización, se rechaza la promesa y debes interrumpir la acción. Las referencias del núcleo están vinculadas al plugin, revisión, perfil y sesión. Caducan a los 15 minutos o antes si se retira la autorización o se agota el espacio para referencias.
 
 Con `ai.execute`, `ctx.audioLanguageAvailable` indica si la bóveda tiene asignada la tarea `audio_idioma` y el canal de audio figura operativo al cargar la interfaz. Esta consulta no envía muestras ni revela cuentas o claves. La ejecución puede fallar después. El servicio auxiliar puede preparar el audio en segundo plano. La interfaz inicia el trabajo autorizado mediante `ctx.invoke` y consulta su resultado con `jobs.status`.
+
+### 3.1 Puntuar coincidencias de texto
+
+Desde VideoCloub 1.11.0, si tienes `ai.rank`, muestra la acción solo cuando `ctx.rankingAvailable === true`. El núcleo consulta la disponibilidad local al cargar el marco y de nuevo al ejecutar. Comprueba el interruptor de IA, la validación del modelo para `metadata_disambiguate`, la disponibilidad de la cuenta y el cupo diario. Leer el indicador no genera inferencias. El estado del canal de audio es independiente.
+
+Al pulsar la acción, llama a `ctx.invoke` con los datos que verá el usuario en la confirmación del núcleo.
+
+```js
+const job = await ctx.invoke("ai.rank", {
+  card: {title: "Órbita", media_type: "series", year: 2025, season: 1, episode: 2},
+  candidates: [{title: "Órbita S01E02", language: "es"}, {title: "Órbita S02", quality: "HD"}]
+});
+```
+
+En `handle`, reenvía `action` y `payload` sin cambios mediante `return context.request(action, payload)` para las acciones `ai.rank` y `jobs.status`. El núcleo rechaza cambios del proceso aislado en la consulta confirmada. Si el usuario cancela, el modelo falla o la autorización caduca, mantén la ordenación local.
+
+Utiliza `movie` o `series`, año opcional de 1800 a 2200 y, en series, temporada de 0 a 9999 y episodio de 1 a 99999 con temporada. Omite campos ausentes. Envía de 1 a 20 candidatos con título obligatorio y etiquetas opcionales `language` y `quality`. Los títulos admiten 200 caracteres y las etiquetas 48. Excluye enlaces, rutas, identificadores y secretos. Envía únicamente los campos indicados.
+
+La bóveda utiliza como máximo una petición de inferencia por lote y puede reutilizar un resultado válido de la misma asignación. Si el principal ya está indisponible, puede elegir un respaldo validado antes del envío. No reintenta tras un fallo. El límite de 12 trabajos de IA por hora y plugin se comparte con `ai.execute`.
+
+Para una asignación antigua, en **Ajustes → Inteligencia artificial → Distinguir títulos parecidos** pulsa **Comprobar modelo principal para puntuar títulos con IA**. Basta con validar un modelo. La comprobación envía una consulta sintética que puede generar costes. En `GET /api/v1/ai/status`, `data.ai_vault.accounts[].validated_metadata_roles` muestra los roles comprobados y `data.ai_vault.ranking_available` informa de la disponibilidad de la bóveda sin contactar al proveedor.
 
 ## 4. Administración y actualizaciones
 
@@ -206,6 +228,7 @@ class Plugin:
 | `library.availability` | `media_item_id` y, para continuar, `after_episode_id` | `media_item_id`, `media_type`, `title`, `year`, `available`, `episodes` y `next_after_episode_id`. Hasta 100 entradas con `episode_id`, `season`, `episode` y `available`. |
 | `library.import` | `asset_id`, `media_item_id`, `episode_id` para series y `sha256` hexadecimal en minúsculas | Trabajo. Al completarse entrega `media_item_id`, `episode_id`, `video_file_id` y `sha256`. |
 | `playback.register` | `asset_id`, `media_item_id` y `episode_id` para series | `url`, `expires_in` en segundos, `size` y `ranges`. Llama a `await ctx.play(result.url)` desde el mismo marco para abrir el reproductor. |
+| `ai.rank` | `card` y `candidates` según [el contrato de texto](#31-puntuar-coincidencias-de-texto) | Trabajo. `result.scores` contiene un entero entre 0 y 100 por candidato, en el orden de entrada. |
 | `ai.execute` | `task` igual a `audio_idioma` y `asset_id` | Trabajo. Devuelve únicamente `idioma`, `confianza` y `dialogo`. |
 | `jobs.status` | `job_id` | Requiere la concesión original. Devuelve `job_id`, `status` y, si ha terminado correctamente, `result`. |
 | `events.subscribe` | `cursor` opcional | Devuelve `cursor` y `events` con `media_item_id` y `type` igual a `changed` o `removed`. |
