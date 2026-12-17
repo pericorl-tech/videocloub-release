@@ -1,6 +1,6 @@
 # SDK v1 · Fuentes para servicios autorizados
 
-Declarar y conceder `service.invoke` y `library.catalog`. Para bytes añadir `library.source.read` (requiere ambos). Tras una llamada normal exitosa de `context.service(action,payload)` en Python desde un perfil adulto autorizado o la instalación sin perfiles, el core inicia o renueva 12 horas de consultas para ese plugin, revisión y perfil. No hace falta mantener abierta la web. Reiniciar el core o revocar invalida el canal. El catálogo aplica la política parental **bloqueada**, incluso si había un desbloqueo temporal.
+Declarar y conceder `service.invoke` y `library.catalog`. Para bytes añadir `library.source.read` (requiere ambos). Tras una llamada normal exitosa de `context.service(action,payload)` en Python desde un perfil adulto autorizado o la instalación sin perfiles, el core inicia o renueva por defecto 12 horas de consultas para ese plugin, revisión y perfil. No hace falta mantener abierta la web. Reiniciar el core o revocar invalida el canal. El catálogo aplica la política parental **bloqueada**, incluso si había un desbloqueo temporal.
 
 El servicio externo debe usar la misma cuenta del sistema que el núcleo. En Linux se comprueba el UID mediante SO_PEERCRED. En Windows se comprueba el propietario de la canalización. Sigue las [reglas de aislamiento del canal](desarrollo-plugins.md#5-servicio-auxiliar-opcional). El núcleo admite hasta ocho canales activos, uno por pareja de plugin y perfil. La autorización del servicio continúa al cerrar la sesión web. Se cancela si desaparece el perfil adulto, cambia el modo de perfiles, se desactiva o actualiza el plugin, se rotan sus permisos o se apaga el núcleo. Los identificadores de fuente sólo sirven en ese canal. No conserves copias más allá del uso autorizado.
 
@@ -17,9 +17,43 @@ Se reutiliza el canal de `service.invoke` y su sobre v1 con `profile_id` y `revi
 * `format` distingue los contenedores que ffprobe agrupa. Para la familia `mov`, los archivos `.mp4` y `.m4v` se anuncian como `mp4`. Para la familia `matroska`, los archivos `.webm` y `.mkv` se anuncian como `webm` y `mkv`, respectivamente. Los demás conservan el formato del inventario, incluidos los `.mov`. Esta distinción sólo afecta al catálogo del SDK.
 * storage_location es local, hybrid o cloud_only. source_id es texto opaco, volver a catalogar si caduca. Para leer enviar `{"result":{"id":"a2","operation":"library.source.read","args":{"source_id":"...","offset":0,"length":524288}}}`. offset desde cero, length 1–524288, sin exceder size. reply.result contiene `{"data_b64":"..."}` con exactamente esos bytes en base64 estándar. Un error no revela si la fuente existe.
 
+Para `cloud_only`, el origen puede conservar hasta 8 MiB en 64 ventanas como máximo por autorización, para una sola fuente a la vez. Reutiliza rangos solapados y prioriza cabecera e índices. Las ventanas caducan en 15 segundos, o en 120 segundos para los extremos del archivo y las lecturas pequeñas de índice. El núcleo las purga incluso durante los sondeos sin trabajo. La lectura adelantada se limita a 2 MiB por apertura. Cada respuesta sigue limitada a 512 KiB y se revalida antes y después de leer, aunque se encuentre en memoria. Al cambiar de fuente de nube, perder la autorización o detectar un error, se descartan los datos. No se usa la caché compartida ni se escriben archivos en disco.
+
+## Servicio en segundo plano
+
+Declara `library.background` en `permissions.optional`. Requiere conceder también `service.invoke`, `service.lifecycle` y `library.catalog`. La lectura de bytes sigue requiriendo `library.source.read`. El arranque sigue necesitando una invocación autorizada. Con este permiso el núcleo renueva el canal sin límite de 12 horas mientras sigan vigentes el perfil adulto (o el modo sin perfiles), la revisión y las autorizaciones. Los sondeos continúan aunque no haya trabajo. Ejemplo de payload
+
+```json
+{"permissions":["library.background","library.catalog","library.source.read"],"background":true,"expires_in":60,"reply":null}
+```
+
+El servicio debe renovar su plazo de actividad con cada sondeo, detener el acceso si dejan de llegar durante `expires_in` segundos y atender las revocaciones de inmediato. El plazo en segundo plano es de 60 segundos. Sin la concesión se omite `background` y sigue vigente el plazo ordinario de 12 horas. Un reinicio del núcleo exige volver a iniciar el canal.
+
 ## Reproducción externa
 
 Conceder además `playback.register` y `playback.external`. Enviar operación SDK `playback.register` con sólo `{"asset_id":"abc"}`. Rigen las mismas acciones sdk.asset.describe/read, URL, sesión y caducidad de v1. Se requiere acceso parental completo al no existir ficha local con clasificación verificada. No se crean fichas en el catálogo nativo.
+
+Para AVI externo completo, responde a `sdk.asset.describe` con `{"size":12345678,"format":"avi","complete":true}`. Sirve los bytes originales con `sdk.asset.read` en bloques de hasta 128 KiB. El tamaño y los rangos del registro corresponden al original. El núcleo usa FFmpeg para enviar MP4 fragmentado progresivo con vídeo H.264 y audio AAC cuando existe audio. La URL responde con HTTP 200 y `Accept-Ranges: none`, incluso si el reproductor pide un rango. La URL original empieza al principio. No se admite importar AVI.
+
+### Búsqueda temporal en AVI
+
+Para un AVI indexado añade `duration_seconds` en cada respuesta de `sdk.asset.describe`. Ejemplo
+
+```json
+{"size":1430650880,"format":"avi","complete":true,"duration_seconds":5423.625}
+```
+
+La duración debe ser un número finito mayor que cero y de hasta 86400 segundos, estable para el mismo activo. Si se desconoce, omite el campo o envía `null`. En ese caso se conserva el reproductor progresivo anterior. Los demás formatos conservan sus controles y su transporte.
+
+Con duración, `playback.register` añade `seekable: true` y `duration_seconds` al resultado. El plugin sigue llamando a `ctx.play(result.url)`. El reproductor del host puede avanzar o retroceder diez segundos y saltar a una posición de la barra con el ratón, el tacto o el teclado. Conserva pausa y volumen y muestra el tiempo absoluto. El servicio debe aceptar solicitudes de lectura en cualquier orden, incluidas cabecera, índice y rangos a partir de un fotograma clave.
+
+Al abrir el reproductor, el host intercambia el ticket vigente por una sesión privada mediante `POST /api/v1/plugins/<id>/playback/<ticket>/session`. Sólo el host recibe su URL. Cada salto solicita el MP4 desde la posición absoluta `start` en segundos, con hasta tres decimales y un número `seq` creciente. Se cancela la conversión anterior y se rechazan solicitudes obsoletas. Cerrar el reproductor invalida la sesión con `DELETE /api/v1/plugins/<id>/playback/<sesión>/session`. El iframe no recibe esta URL y no tiene que gestionar los saltos.
+
+En cada salto FFmpeg busca en el AVI antes de decodificar. Sólo puede solicitar los bytes del activo mediante una URL aleatoria efímera en 127.0.0.1 generada por el núcleo. El servicio nunca proporciona una ruta ni una URL. Durante el salto, el lector HTTP puede volver a servir al mismo proceso hasta 2 MiB de bytes recientes ya recibidos, durante un máximo de 15 segundos por bloque. Revalida el permiso en cada entrega. Cada nuevo bloque de hasta 128 KiB requiere `sdk.asset.read`. Esta ventana no se comparte entre procesos, saltos ni sesiones. Se limita la lectura inicial del salto a 16 MiB de entrada nueva antes de producir los primeros 4 KiB de salida. Las relecturas internas de FFmpeg no consumen ese presupuesto. El lector admite tres conexiones activas por conversión. Si las tres están ocupadas, espera hasta diez segundos por una plaza sin crear un hilo adicional. Una cancelación interrumpe la espera y las conexiones abandonadas se descartan antes de solicitar más datos. Los archivos sin índice válido o con índices que excedan ese presupuesto pueden fallar al buscar.
+
+La URL caduca a los 900 segundos para abrir conexiones nuevas. Una sesión AVI iniciada a tiempo puede continuar hasta seis horas desde su apertura. Los saltos no prolongan ese plazo. El núcleo sigue comprobando revisión, permisos, sesión del perfil y acceso parental. Si caduca el desbloqueo con una restricción activa, el flujo se interrumpe. La autorización de segundo plano del catálogo no amplía la sesión de reproducción.
+
+Se requiere FFmpeg con `libx264` y AAC. El proceso recibe el AVI por entrada estándar al empezar desde cero o por rangos locales al saltar y entrega MP4 por salida estándar, sin archivos temporales. Se aplica el límite compartido `player.max_concurrent_transcode_sessions`, con vídeo de hasta 1280 × 720 y un máximo de 32 GiB tanto para la entrada como para la salida. El arranque desde cero admite 30 segundos. Un salto puede tardar hasta 75 segundos si se siguen recibiendo datos, con un máximo de 30 segundos sin progreso. Después se aplica `player.hls_idle_timeout_sec` en caso de inactividad. Si se desconecta el cliente, se cierra la conversión.
 
 ## Compatibilidad y pruebas
 
@@ -30,7 +64,7 @@ Si un instalador antiguo modificó `plugin.json`, la comprobación de integridad
 Para repetir las regresiones en Linux con las herramientas del proyecto ya disponibles, ejecuta desde la raíz en Bash
 
 ```bash
-PYTHONPATH=src python -m pytest -q tests/backend/test_{videocloub_pl07_plugins,plugin_ed25519_signing,cloud_storage_gdrive_relay,cloud_encryption_and_chunking,spr000_import_graph}.py
+PYTHONPATH=src python -m pytest -q tests/backend/test_{videocloub_pl07_plugins,plugin_ed25519_signing,cloud_storage_gdrive_relay,cloud_encryption_and_chunking,spr005_hls,spr000_import_graph}.py
 node --test tests/frontend/private-libraries-and-plugins.test.mjs
 ```
 
