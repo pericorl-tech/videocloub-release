@@ -13,6 +13,7 @@ Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cu
 | `ui.register` | Obligatorio si existe `ui`. Páginas, widgets, ajustes y acciones dentro de marcos aislados. |
 | `storage.private` | `context.storage` es un diccionario JSON de hasta 64 KiB por plugin y perfil. Los cambios se guardan al terminar correctamente. |
 | `library.read` | `context.library` contiene hasta 20 películas y 20 series filtradas por la política parental. Sólo incluye `id`, `title`, `year` y `media_type`. Habilita la proyección de ficha en los slots. |
+| `library.adopt` | Incorpora al catálogo la ficha abierta con confirmación del usuario. Requiere `library.read` y `ui.register`. |
 | `credentials.use` | `context.sign(nombre, mensaje)` solicita una firma HMAC-SHA256 sobre UTF-8. La respuesta HTTP añade `signature` hexadecimal. El secreto permanece en el núcleo. Usa claves exclusivas de esa integración. |
 | `service.invoke` | Una operación por invocación sobre el servicio incluido o sobre un canal externo autorizado. |
 | `library.availability` | Consulta la disponibilidad de una obra y sus episodios por ID local. |
@@ -55,6 +56,34 @@ Entrega un módulo ESM autocontenido. Cada superficie recibe un marco con origen
 Usa `await ctx.invoke(action, payload = {})` para recibir el valor de `result`. El canal privado del marco queda vinculado al plugin y a la revisión autorizada. El núcleo proporciona `tab`, `target`, `season` y `episode` cuando corresponde. Con `library.read` puede añadir `ctx.card` con `id`, `title`, `year`, `media_type`, `availability_state` y `external_id`. Los destinos incluyen `work-card.primary-actions`, `work-card.status`, `work-card.episode-actions`, `work-card.season-actions`, `library.empty-actions` y `library.network-content`. Los perfiles infantiles quedan bloqueados aunque el manifiesto incluya `allow_restricted`.
 
 Usa `ctx.permissions` en JavaScript para consultar las concesiones activas. Con `library.availability` o `library.read`, `ctx.card.media_item_id` identifica la obra cuando la ficha tiene ID local. En fichas externas ya enlazadas también puede estar en `ctx.card.local_media_item_id`. Nunca conviertas un ID del proveedor en un ID local.
+
+### Acciones desde una ficha en VideoCloub 1.10.0
+
+Con `library.read`, `ctx.card.title` y `canonical_title` tienen los espacios normalizados. `external_id` identifica la obra en el proveedor cuando se conoce. Para series, `episodes` contiene hasta 1000 entradas `{season, episode, available}` ordenadas por temporada y capítulo. Comprueba `episodes_complete` antes de ofrecer una selección completa. Vale `false` si faltan datos, hay inconsistencias o se ha recortado la lista. Usa `ctx.season` y `ctx.episode` para la fila seleccionada, que puede quedar fuera de esa lista.
+
+Usa los espacios de la ficha para botones breves. Se adaptan hasta 520 px de ancho y 480 px de alto. En temporadas largas, los marcos de episodios se crean y retiran según las filas visibles. Para los resultados, declara una página en `ui.nav_items` y ábrela directamente desde un clic.
+
+```js
+export function mountSlot(id, host, ctx) {
+  if (!ctx.openPage) return
+  const search = document.createElement('button')
+  search.textContent = 'Buscar'
+  search.onclick = async () => {
+    try {
+      await ctx.openPage('search', { intent: 'search' })
+    } catch {
+      host.textContent = 'Vuelve a abrir la ficha para buscar.'
+    }
+  }
+  host.append(search)
+}
+```
+
+`ctx.openPage` requiere `ui.register` y `library.read`. Admite los valores `search`, `plan`, `season`, `episode` y `all` para `intent`. VideoCloub cierra la ficha y entrega a `renderPage` el contexto original con `ctx.pageData = {intent}`, `ctx.card` y los números de temporada y episodio cuando corresponda. La entrega se hace una sola vez en memoria. Al recargar o entrar desde el menú, la página debe funcionar sin ese contexto.
+
+Si existe `ctx.ensureLocalCard`, llama a `const { media_item_id } = await ctx.ensureLocalCard()` al confirmar la acción desde la ficha o su página de destino. El núcleo selecciona la obra, pide confirmación si es externa, incorpora sus metadatos una sola vez y actualiza `ctx.card.media_item_id`. Esta operación requiere `library.adopt`. La importación de vídeo requiere su propio permiso `library.import`. Si el usuario cancela o se pierde la autorización, se rechaza la promesa y debes interrumpir la acción. Las referencias del núcleo están vinculadas al plugin, revisión, perfil y sesión. Caducan a los 15 minutos o antes si se retira la autorización o se agota el espacio para referencias.
+
+Con `ai.execute`, `ctx.audioLanguageAvailable` indica si la bóveda tiene asignada la tarea `audio_idioma` y el canal de audio figura operativo al cargar la interfaz. Esta consulta no envía muestras ni revela cuentas o claves. La ejecución puede fallar después. El servicio auxiliar puede preparar el audio en segundo plano. La interfaz inicia el trabajo autorizado mediante `ctx.invoke` y consulta su resultado con `jobs.status`.
 
 ## 4. Administración y actualizaciones
 
