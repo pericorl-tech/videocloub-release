@@ -52,6 +52,8 @@ Entrega un módulo ESM autocontenido. Cada superficie recibe un marco con origen
 
 Al abrir el marco, VideoCloub copia a `:root` las variables visuales públicas del tema. Usa `--font-sans`, `--text-sm`, `--text-primary`, `--text-muted`, `--bg-surface-2`, `--border-strong` y `--radius-md` para los controles. Para la acción principal combina `background: var(--accent-primary, #C5E99B)` con `color: var(--accent-primary-text, #1B2510)`. Incluye valores de respaldo para los núcleos anteriores. El núcleo ya dibuja el título y el cierre de los paneles de la barra superior.
 
+Desde VideoCloub 1.17.3 el marco también recibe `--bg-glow`, los colores de contraste `--status-*-ink`, `--text-3xl`, `--space-5` y las sombras `--shadow-1`, `--shadow-2` y `--shadow-3`. Los controles heredan la tipografía de la aplicación.
+
 | Declaración de `ui` | Exportación del módulo |
 |---|---|
 | `nav_items` con `id`, `label` y `order` | `renderPage(id, host, ctx)` |
@@ -99,7 +101,7 @@ La autorización del plugin no permite elegir proveedor o modelo. La bóveda com
 
 ### 3.1 Puntuar coincidencias de texto
 
-Desde VideoCloub 1.11.0, si tienes `ai.rank`, muestra la acción solo cuando `ctx.rankingAvailable === true`. El núcleo consulta la disponibilidad local al cargar el marco y de nuevo al ejecutar. Comprueba el interruptor de IA, la validación del modelo para `metadata_disambiguate`, la disponibilidad de la cuenta y el cupo diario. Leer el indicador no genera inferencias. El estado del canal de audio es independiente.
+Con el permiso `ai.rank`, muestra la acción de comparar títulos cuando `ctx.rankingAvailable === true`. El núcleo vuelve a comprobar la disponibilidad al ejecutar. Desde VideoCloub 1.17.3, `ctx.rankingShared === true` indica que la comparación utiliza la cola compartida. En ese caso puedes indicar al usuario que puede haber espera. Si el indicador falta, evita suponer qué cuenta está configurada. El núcleo muestra el destino y solicita confirmación antes del envío.
 
 Al pulsar la acción, llama a `ctx.invoke` con los datos que verá el usuario en la confirmación del núcleo.
 

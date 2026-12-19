@@ -104,22 +104,52 @@ Por defecto, VideoCloub funciona en modo **100 % local** sin necesidad de ningun
 
 ### 3.6 Inteligencia Artificial opcional (Bóveda privada)
 
-Abre **IA** en la barra principal o **Ajustes → Inteligencia artificial**. Puedes elegir un proveedor en la nube o un servidor local como Ollama. Sin proveedor, las funciones de la bóveda permanecen desactivadas.
+Abre **IA** en la barra principal o **Ajustes → Inteligencia artificial**. Elige una modalidad para comparar títulos y verificar el idioma del audio. Si todavía no tienes un modelo asignado, VideoCloub te propone la IA compartida. Confirma la activación para empezar.
 
-- **Identificar el idioma del audio** usa fragmentos breves para detectar el idioma y, cuando hay evidencia suficiente, distinguir el castellano del español latino. El modelo debe admitir audio.
-- **Distinguir títulos parecidos** compara películas o series cuando hay varias fichas posibles. Los plugins también pueden solicitar una puntuación de varios títulos con tu confirmación.
+| Modalidad | Funcionamiento |
+|---|---|
+| Solo en este dispositivo | Desactiva el envío de títulos y audio a la IA. Activa el detector en la biblioteca, en el complemento de descargas o en ambos. |
+| IA compartida de VideoCloub | Piloto abierto para adultos. Pulsa **Comprobar acceso y activar** y confirma el alta de la instalación sin introducir una clave propia. Los títulos y cortes autorizados pasan por Cloudflare y Google Gemini. Todas las instalaciones comparten una cola con capacidad diaria limitada. |
+| Mi cuenta de Gemini | Elige una cuenta guardada o crea una [clave de Gemini](https://aistudio.google.com/apikey). Pégala y pulsa **Comprobar y activar**. VideoCloub prueba un tono y una ficha ficticia, guarda la clave en la bóveda y asigna Decision 2 con Decision 1 de respaldo para ambas tareas. Las solicitudes van directamente a Google, sin pasar por la cola de VideoCloub. Se aplican los límites y precios de tu cuenta. Si antes solo configuraste el audio, vuelve a comprobar tu cuenta para activar los títulos. |
+
+Para comparar títulos, revisa la ficha y las alternativas antes de pulsar **Enviar y puntuar**. El complemento necesita un permiso adicional para puntuar búsquedas automáticas en segundo plano. Si la espera supera el plazo de la búsqueda, se conserva el orden local. La verificación de audio de la biblioteca se reanuda cuando vuelve a haber capacidad.
+
+En la modalidad compartida, usa solo títulos y audios que puedas compartir. Google puede usar las muestras para mejorar sus productos y someterlas a revisión humana. Evita contenido sensible, personal o confidencial. Para dejar de enviar datos a la IA, selecciona **Solo en este dispositivo** y guarda la modalidad.
+
+El complemento usa el detector local si está activo. Cuando falta evidencia y has autorizado el envío, las modalidades en la nube permiten analizar cortes de hasta 20 segundos. Con cuenta propia se envían directamente a Google. Si cambias de proveedor con una revisión compartida pendiente, se intenta cancelar el turno anterior antes de enviar el audio. Los trabajos autorizados como exclusivamente locales se conservan locales.
+
+Para continuar con la pestaña cerrada, en **Plugins** concede el permiso de verificación de audio en segundo plano al complemento gestionado de descargas. Se requiere también su permiso de IA, un perfil adulto y una verificación autorizada. Mantén VideoCloub en ejecución. Puedes revocar el permiso. Las cuentas, modelos personalizados, ajustes de títulos y límites anteriores siguen en **Opciones avanzadas**.
+
+#### Verificar el idioma de archivos de la biblioteca
+
+En **Ajustes → IA → IA local de la biblioteca**, elige el detector que quieres activar en el servidor. Funciona sin instalar el complemento de Descargas. Las aplicaciones empaquetadas ya incluyen el motor. Si ejecutas desde el código fuente con Python 3.12, instala también `onnxruntime==1.26.0` en ese entorno. Se necesitan FFmpeg y FFprobe.
+
+- **Básico** descarga unos 88 MB. Silero detecta voz y VoxLingua107 identifica el idioma. Puede indicar español sin distinguir la variante.
+- **Con variantes** añade unos 402 MB para Whisper Tiny y Voxlect. Intenta distinguir castellano y español latino. Si ya hay modelos compatibles de Descargas, se copian al directorio de la biblioteca tras verificar su contenido. Puedes desactivar el detector sin borrar los modelos.
+
+Elige **Solo en este dispositivo** y guarda la modalidad para mantener el audio en el servidor. Si utilizas la IA compartida o tu cuenta de Gemini, la confirmación de cada revisión indica el destino de las pistas dudosas. Sin detector local activo, la modalidad de Gemini seleccionada revisa directamente las pistas autorizadas.
+
+En la ficha de una película o capítulo abre **Archivos vinculados → Verificar idioma** con un perfil adulto. Se analizan dos cortes de hasta 20 segundos por pista al 20 % y al 50 % del archivo local. Si hay dudas se comprueba otro al 80 %. Con el detector local activo solo las pistas que siguen sin resolverse pueden pasar a Gemini, que analiza dos cortes y, si hace falta, un tercero. La ficha muestra el idioma por pista y cuántas se revisaron localmente. El vídeo y sus etiquetas se conservan.
+
+Puedes cerrar la pestaña o reiniciar VideoCloub. La revisión conserva los cortes ya comprobados y muestra el siguiente intento. Puedes cancelar desde la misma ficha. Cambiar de modalidad o de detector pausa la revisión hasta que recuperes los ajustes anteriores o canceles y confirmes una nueva. Si el archivo cambia, vuelve a revisarlo.
 
 #### Detección automática de idioma en el equipo
 
 Desde VideoCloub 1.16.0, los plugins compatibles pueden incluir un detector de voz e idioma en su servicio. Para usarlo en Linux, comprueba que tienes FFmpeg y FFprobe en `/usr/bin`. El instalador los prepara en sistemas con APT. En Windows, comprueba si el plugin requiere un servicio externo.
 
+Abre **Ajustes → IA → IA local · Idioma del audio** para ver el estado del detector de tu perfil. También puedes buscar **IA local** en Ajustes. Pulsa **Configurar plugin** para abrir su panel. Durante la descarga, el estado se actualiza automáticamente. Si aparece **Audio no disponible**, sigue las indicaciones de la tarjeta y pulsa **Actualizar estado**. Consultar el estado no envía muestras ni activa proveedores de IA.
+
 En **Ajustes → Plugins**, revisa el permiso **Enviar muestras de audio**. Puede ser necesario también para el análisis local y permite consultar al proveedor de audio si lo tienes configurado. En **Configurar** del plugin, activa la IA local para tu perfil y espera a que se descarguen y verifiquen los modelos. Elige un idioma y activa la verificación al programar la descarga.
 
-Para mantener las muestras en el equipo, elige el modo exclusivamente local. Si el plugin selecciona el modo según los proveedores disponibles, deja el idioma del audio sin proveedor antes de programar la tarea. Los trabajos exclusivamente locales de un servicio integrado compatible pueden continuar con la pestaña cerrada. Si falta diálogo o se necesita distinguir una variante regional, revisa las pistas manualmente. Puedes desactivar la IA local en el mismo panel.
+Para mantener las muestras en el equipo, elige el modo exclusivamente local. Si el plugin selecciona el modo según los proveedores disponibles, deja el idioma del audio sin proveedor antes de programar la tarea. Los trabajos exclusivamente locales de un servicio integrado compatible pueden continuar con la pestaña cerrada. Si falta diálogo o la variante queda sin confirmar, revisa las pistas manualmente. Puedes desactivar la IA local en el mismo panel.
+
+Para distinguir castellano y latino, activa la IA local y abre **Configurar plugin → Identificación local de idiomas**. Si aparece **Descargar y activar Voxlect**, esta opción experimental añade 402 MB. Si ya tenías Voxlect y ves **Actualizar filtro**, pulsa **Descargar Whisper Tiny · 41 MB**. Se conservan los pesos de Voxlect. La [ficha de Voxlect](https://huggingface.co/tiantiaf/voxlect-spanish-dialect-whisper-small) excluye el uso comercial.
+
+En **Ajustes → IA** puedes comprobar que Whisper Tiny y Voxlect están disponibles. Whisper identifica el idioma sin transcribir el diálogo. Si reconoce español, Voxlect analiza el acento. La comprobación tiene prioridad baja y puede tardar varios minutos por pista en una Raspberry Pi 4. Las pistas dudosas quedan para revisión. **Desactivar Voxlect** conserva la detección básica de idiomas.
 
 #### Gemini Decision para muchas consultas
 
-**Recomendamos Gemini Decision 2 como principal y Gemini Decision 1 de respaldo** para bibliotecas grandes, series y vídeos con varias pistas. Cada modelo tiene su propio cupo. Si el principal responde con claridad, el respaldo no recibe esa consulta. Si el principal falla, no tiene cuota o no identifica el audio con suficiente certeza, el respaldo puede procesar la misma entrada.
+El procedimiento avanzado permite elegir las tareas por separado. Los límites de la tabla corresponden a Google directo. La modalidad compartida utiliza una cola con un presupuesto diario común para títulos y audio. Para evitar la cola, selecciona **Mi cuenta de Gemini** en Ajustes y confirma la conexión.
 
 1. Desde VideoCloub 1.15.1, abre **Ajustes → Inteligencia artificial**. En el paso 1 conecta **Google AI Studio** con tu [clave de API](https://aistudio.google.com/apikey). Puedes reutilizar una cuenta conectada. La clave permanece en la bóveda de VideoCloub.
 2. En el paso 2, elige la cuenta si hay varias. Marca **Idioma del audio**, **Coincidencia de títulos** o ambas. Las funciones que ya tienen modelos se dejan sin marcar para proteger tus preferencias. Márcalas también si quieres sustituirlos.
@@ -136,7 +166,7 @@ Después de la primera prueba, abre **Ver consumo local por modelo** en el paso 
 
 Las tres condiciones se cumplen a la vez. **Comprueba la [cuota activa de tu proyecto](https://aistudio.google.com/rate-limit)**. Google puede aplicar límites inferiores. El máximo diario general que fijes en VideoCloub y el ritmo del plugin también se respetan. Una pista larga puede agotar los tokens antes que el número de peticiones. El respaldo entra cuando es necesario. Las cuotas no se suman para enviar consultas en paralelo.
 
-Un ejemplo práctico son tres cortes de audio de cada una de dos pistas. Si Decision 2 identifica los seis, Decision 1 no consume cuota. Si Decision 2 recibe un error en uno y el respaldo lo resuelve, solo ese corte llega a Decision 1. Sigue contando como una única muestra de esa pista. [Detalles del consumo y tratamiento de errores](03-arquitectura/gemini-decision-1.md#cupos-y-respaldo).
+Un ejemplo práctico son tres cortes de audio de cada una de dos pistas. Si Decision 2 identifica los seis, Decision 1 no consume cuota. Si Decision 2 recibe un error en uno y el respaldo lo resuelve, solo ese corte llega a Decision 1. Sigue contando como una única muestra de esa pista.
 
 #### Dónde obtener APIs de IA gratuitas (limitadas) o económicas
 
@@ -150,7 +180,6 @@ VideoCloub tiene un adaptador nativo para Gemini Decision y admite otros modelos
 | **[Mistral AI (La Plateforme)](https://console.mistral.ai/)** | **Gratuito con límite** (*Experiment*) | `metadata_disambiguate` | Plan gratuito experimental compatible con OpenAI con límites periódicos. |
 | **[Cerebras](https://cloud.cerebras.ai/)** / **[SambaNova](https://cloud.sambanova.ai/)** | **Gratuito con límite** | `metadata_disambiguate` | Modelos abiertos de alta velocidad con cuota diaria/por minuto reducida, útiles como respaldo. |
 | **[GitHub Models](https://github.com/marketplace/models)** | **Gratuito con límite** (cuenta GitHub) | `metadata_disambiguate` | Cuota diaria para pruebas personales con modelos pequeños y abiertos. |
-| **[OpenCode Go / Zen](https://opencode.ai/)** | **Económico** (suscripción mensual *Go* o prepago *Zen*) | `metadata_disambiguate` (*Go*/*Zen*) y `audio_idioma` (modelos multimodales en *Zen*) | Acceso sencillo con tarifa plana mensual baja (*Go*) o pago por uso a coste de proveedor (*Zen*). |
 | **[NanoGPT](https://nano-gpt.com/)** / **[Novita AI](https://novita.ai/)** / **[AIMLAPI](https://aimlapi.com/)** | **Prepago / créditos de prueba** | `metadata_disambiguate` y modelos con audio compatibles | Pasarelas multi-modelo compatibles con OpenAI ideales para pagar solo por lo que consumes. |
 | **[Ollama](https://ollama.com/)** / **LM Studio** (Local o LAN) | **100 % gratuito y privado** (tu hardware) | `metadata_disambiguate` (y audio si el modelo local lo soporta) | Sin cuotas externas ni envío de datos fuera de casa (`http://<IP>:11434/v1`). |
 
