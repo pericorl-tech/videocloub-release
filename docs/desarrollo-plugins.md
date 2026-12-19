@@ -50,6 +50,8 @@ Los paquetes antiguos sin SDK se ejecutan sin permisos adicionales. La compatibi
 
 Entrega un módulo ESM autocontenido. Cada superficie recibe un marco con origen opaco, sin el DOM del núcleo, cookies accesibles, cliente HTTP ni estilos heredados. La política de contenido restringe las conexiones. Incluye el CSS en el módulo. El límite es de 32 marcos simultáneos por plugin. El navegador gestiona los recursos de esos marcos por separado de las cuotas Python.
 
+Al abrir el marco, VideoCloub copia a `:root` las variables visuales públicas del tema. Usa `--font-sans`, `--text-sm`, `--text-primary`, `--text-muted`, `--bg-surface-2`, `--border-strong` y `--radius-md` para los controles. Para la acción principal combina `background: var(--accent-primary, #C5E99B)` con `color: var(--accent-primary-text, #1B2510)`. Incluye valores de respaldo para los núcleos anteriores. El núcleo ya dibuja el título y el cierre de los paneles de la barra superior.
+
 | Declaración de `ui` | Exportación del módulo |
 |---|---|
 | `nav_items` con `id`, `label` y `order` | `renderPage(id, host, ctx)` |
