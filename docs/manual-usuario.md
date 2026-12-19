@@ -104,19 +104,47 @@ Por defecto, VideoCloub funciona en modo **100 % local** sin necesidad de ningun
 
 ### 3.6 Inteligencia Artificial opcional (Bóveda privada)
 
-Abre **IA** en la barra principal y activa **Usar inteligencia artificial**. Elige la función que necesitas para ir al siguiente paso. Podrás conectar un proveedor de IA (en nube o un servidor local como **Ollama** en tu propia red) aislado en la bóveda privada (`ai-vault`):
-- **Verificación acústica de idioma (`audio_idioma`):** extrae únicamente fragmentos breves de audio (`25 s`) para confirmar automáticamente si una pista está en castellano (`es-ES`), español latino (`es-419`) u otro idioma. **Requiere un modelo con entrada de audio nativa** (`input_audio`, por ejemplo familia Gemini Flash o modelos multimodales con audio).
-- **Desempate de fichas (`metadata_disambiguate`):** ayuda a elegir la ficha correcta cuando existen varias películas o series con títulos muy parecidos. **Funciona con cualquier modelo de texto** compatible con la API de OpenAI (`POST /v1/chat/completions`).
+Abre **IA** en la barra principal o **Ajustes → Inteligencia artificial**. Puedes elegir un proveedor en la nube o un servidor local como Ollama. Sin proveedor, las funciones de la bóveda permanecen desactivadas.
 
-Si no configuras ningún proveedor de IA, esta función permanece desactivada con **0 % de consumo de CPU y RAM**.
+- **Identificar el idioma del audio** usa fragmentos breves para detectar el idioma y, cuando hay evidencia suficiente, distinguir el castellano del español latino. El modelo debe admitir audio.
+- **Distinguir títulos parecidos** compara películas o series cuando hay varias fichas posibles. Los plugins también pueden solicitar una puntuación de varios títulos con tu confirmación.
+
+#### Detección automática de idioma en el equipo
+
+Desde VideoCloub 1.16.0, los plugins compatibles pueden incluir un detector de voz e idioma en su servicio. Para usarlo en Linux, comprueba que tienes FFmpeg y FFprobe en `/usr/bin`. El instalador los prepara en sistemas con APT. En Windows, comprueba si el plugin requiere un servicio externo.
+
+En **Ajustes → Plugins**, revisa el permiso **Enviar muestras de audio**. Puede ser necesario también para el análisis local y permite consultar al proveedor de audio si lo tienes configurado. En **Configurar** del plugin, activa la IA local para tu perfil y espera a que se descarguen y verifiquen los modelos. Elige un idioma y activa la verificación al programar la descarga.
+
+Para mantener las muestras en el equipo, elige el modo exclusivamente local. Si el plugin selecciona el modo según los proveedores disponibles, deja el idioma del audio sin proveedor antes de programar la tarea. Los trabajos exclusivamente locales de un servicio integrado compatible pueden continuar con la pestaña cerrada. Si falta diálogo o se necesita distinguir una variante regional, revisa las pistas manualmente. Puedes desactivar la IA local en el mismo panel.
+
+#### Gemini Decision para muchas consultas
+
+**Recomendamos Gemini Decision 2 como principal y Gemini Decision 1 de respaldo** para bibliotecas grandes, series y vídeos con varias pistas. Cada modelo tiene su propio cupo. Si el principal responde con claridad, el respaldo no recibe esa consulta. Si el principal falla, no tiene cuota o no identifica el audio con suficiente certeza, el respaldo puede procesar la misma entrada.
+
+1. Desde VideoCloub 1.15.1, abre **Ajustes → Inteligencia artificial**. En el paso 1 conecta **Google AI Studio** con tu [clave de API](https://aistudio.google.com/apikey). Puedes reutilizar una cuenta conectada. La clave permanece en la bóveda de VideoCloub.
+2. En el paso 2, elige la cuenta si hay varias. Marca **Idioma del audio**, **Coincidencia de títulos** o ambas. Las funciones que ya tienen modelos se dejan sin marcar para proteger tus preferencias. Márcalas también si quieres sustituirlos.
+3. Pulsa **Configurar Decision 2 y 1**. Revisa el aviso antes de confirmar. Para comprobar el audio se envía el mismo fragmento de 25 segundos de tu biblioteca a ambos modelos. Con la biblioteca vacía se usa la muestra integrada. Los títulos de la prueba son ficticios. Las consultas pueden generar costes. Si cancelas el aviso, no se envían las pruebas.
+4. Si falla una prueba, se conservan los modelos anteriores. Comprueba la clave, la disponibilidad de los modelos y tu cuota antes de reintentar. Si ambas pruebas funcionan, verás `gemini-decision-2` como principal y `gemini-decision-1` como respaldo. Para deshacerlo, vuelve a elegir los modelos anteriores, selecciona **Sin asignar** o desactiva la IA.
+
+| Límite local por modelo | Decision 2 | Decision 1 |
+|---|---:|---:|
+| Peticiones en 60 segundos | 200 | 200 |
+| Tokens de entrada en 60 segundos | 50.000 | 50.000 |
+| Peticiones por día del Pacífico | 20.000 | 20.000 |
+
+Después de la primera prueba, abre **Ver consumo local por modelo** en el paso 2. Al abrir Ajustes se muestran las peticiones del día, las del último minuto y los tokens usados por cada modelo en esta instalación. Se incluyen las pruebas de configuración y las peticiones con error. Si Google no comunica el consumo de tokens, se conserva la estimación.
+
+Las tres condiciones se cumplen a la vez. **Comprueba la [cuota activa de tu proyecto](https://aistudio.google.com/rate-limit)**. Google puede aplicar límites inferiores. El máximo diario general que fijes en VideoCloub y el ritmo del plugin también se respetan. Una pista larga puede agotar los tokens antes que el número de peticiones. El respaldo entra cuando es necesario. Las cuotas no se suman para enviar consultas en paralelo.
+
+Un ejemplo práctico son tres cortes de audio de cada una de dos pistas. Si Decision 2 identifica los seis, Decision 1 no consume cuota. Si Decision 2 recibe un error en uno y el respaldo lo resuelve, solo ese corte llega a Decision 1. Sigue contando como una única muestra de esa pista. [Detalles del consumo y tratamiento de errores](03-arquitectura/gemini-decision-1.md#cupos-y-respaldo).
 
 #### Dónde obtener APIs de IA gratuitas (limitadas) o económicas
 
-VideoCloub se conecta mediante el estándar compatible con OpenAI (`/v1/chat/completions`) y permite configurar un **modelo principal** y un **modelo de respaldo** (*fallback*) con conmutación automática si se agota la cuota gratuita del primero:
+VideoCloub tiene un adaptador nativo para Gemini Decision y admite otros modelos mediante una API compatible con OpenAI. Cada función permite elegir un principal y un respaldo. Comprueba en tu cuenta la disponibilidad y el coste antes de enviar muestras.
 
 | Proveedor | Tipo de acceso | Tareas compatibles en VideoCloub | Notas y límites habituales |
 |---|---|---|---|
-| **[Google AI Studio (Gemini API)](https://aistudio.google.com/)** | **Gratuito con límite** (RPM/RPD) | `audio_idioma` + `metadata_disambiguate` | Muy recomendable para empezar: soporta audio nativo (Gemini Flash) sin tarjeta en su capa gratuita. |
+| **[Google AI Studio (Gemini API)](https://aistudio.google.com/)** | **Gratuito con límite** (RPM/RPD) | `audio_idioma` + `metadata_disambiguate` | Para un volumen alto recomendamos **Decision 2 + Decision 1** desde la misma cuenta. Verifica los límites de tu proyecto. |
 | **[OpenRouter](https://openrouter.ai/)** | **Gratuito con límite** (modelos `:free`) + prepago | `metadata_disambiguate` (`:free`) y `audio_idioma` (modelos con audio) | Agrupa cientos de modelos bajo una sola API compatible con OpenAI. Los modelos `:free` tienen cuota diaria limitada. |
 | **[Groq](https://console.groq.com/)** | **Gratuito con límite** (sin tarjeta) | `metadata_disambiguate` | Inferencia de texto ultrarrápida (Llama y modelos abiertos) con límites por minuto y día. |
 | **[Mistral AI (La Plateforme)](https://console.mistral.ai/)** | **Gratuito con límite** (*Experiment*) | `metadata_disambiguate` | Plan gratuito experimental compatible con OpenAI con límites periódicos. |
@@ -127,7 +155,7 @@ VideoCloub se conecta mediante el estándar compatible con OpenAI (`/v1/chat/com
 | **[Ollama](https://ollama.com/)** / **LM Studio** (Local o LAN) | **100 % gratuito y privado** (tu hardware) | `metadata_disambiguate` (y audio si el modelo local lo soporta) | Sin cuotas externas ni envío de datos fuera de casa (`http://<IP>:11434/v1`). |
 
 > [!TIP]
-> **Ahorro de cuota:** Como las dos tareas de VideoCloub solo se ejecutan bajo demanda (al verificar un archivo nuevo o desempatar una ficha ambigua), una capa gratuita como **Google AI Studio** combinada con un respaldo gratuito (por ejemplo **OpenRouter `:free`** o **Groq** para metadatos) suele ser más que suficiente para uso doméstico.
+> Para limitar el consumo, configura solo las funciones que necesites. Si utilizas un plugin, comprueba los datos que solicita y sus permisos antes de autorizarlo.
 
 ### 3.7 Copias de seguridad y mantenimiento
 
@@ -157,10 +185,12 @@ Puedes instalar y autorizar plugins desde **Ajustes → Plugins** sin reiniciar 
 1. Obtén el paquete del plugin (archivo **`.vcp`** o **`.zip`**) desde una fuente de confianza o tu propio entorno de desarrollo.
 2. Abre VideoCloub y ve a **Ajustes → Plugins**.
 3. **Arrastra y suelta** el archivo `.vcp` sobre el área de instalación (o haz clic para seleccionarlo desde tu equipo).
-4. VideoCloub comprueba las rutas, el límite de 50 MiB, el manifiesto, el inventario de archivos y la firma Ed25519 cuando existe. Si la firma es inválida, rechaza el paquete. Los plugins SDK v1 se instalan desactivados.
+4. VideoCloub comprueba las rutas, el límite de 50 MiB, el manifiesto, el inventario de archivos y la firma Ed25519 cuando existe. Si la firma es inválida, rechaza el paquete. La primera instalación de un plugin SDK v1 queda desactivada hasta que la autorices.
 5. Si aparece **Editor sin aprobar**, compara la huella SHA-256 con la que publica el desarrollador por otro canal. Para habilitar los permisos sensibles, pulsa **Confiar en este editor para este plugin**. La decisión se limita a ese identificador.
 6. Revisa los permisos obligatorios, marca los opcionales que quieras conceder y pulsa **Autorizar y activar**. El código Python requiere Linux con Python 3 y libseccomp o Windows x64 con AppContainer de privilegios reducidos. Los perfiles infantiles no tienen acceso.
-7. Para actualizar, sube una versión superior con el mismo identificador. Un plugin firmado debe conservar la clave de su editor. Cada actualización requiere volver a autorizar los permisos. **Retirar confianza** desactiva el plugin y elimina sus permisos.
+7. Para actualizar, sube una versión superior o pulsa **Actualizar** en **Actualizaciones**. La búsqueda automática de plugins SDK avisa y espera tu decisión. El paquete firmado debe conservar la misma clave. Los permisos disponibles aparecen marcados, incluidos los nuevos. Desmarca los opcionales que no quieras y pulsa **Autorizar, actualizar y activar**. **Cancelar** conserva la versión actual y sus permisos. **Retirar confianza** desactiva el plugin y elimina sus permisos.
+
+**Importación automática opcional.** Si un plugin lo permite, puedes autorizar la incorporación de vídeos verificados a la biblioteca compartida, incluidos trabajos anteriores y futuros de perfiles adultos. Hace falta una carpeta local con espacio y permiso de escritura. Puedes retirar el permiso en **Ajustes → Plugins**. Con un servicio integrado, pulsa **Guardar permisos automáticos**. Los vídeos que ya están en la biblioteca se conservan.
 
 **Servicio incluido en el plugin.** Desde VideoCloub 1.9.0 basta con subir un único paquete firmado. Si el editor es oficial o lo has aprobado para ese plugin, **Autorizar y activar** permite ejecutar su servicio con acceso a la red y a su carpeta privada. VideoCloub lo configura e inicia automáticamente. Al desactivar el plugin o retirarle la confianza, el servicio se detiene. La carpeta de datos se conserva incluso tras desinstalar el plugin.
 

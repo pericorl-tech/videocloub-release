@@ -20,7 +20,7 @@ governed by its respective license terms:
    - License: Apache License 2.0
    - License URL: https://www.openssl.org/source/license.html
 
-4. hls.js (HTML5 HTTP Live Streaming client)
+4. hls.js 1.7.4 (HTML5 HTTP Live Streaming client)
    - Website: https://github.com/video-dev/hls.js
    - License: Apache License 2.0
    - License URL: https://github.com/video-dev/hls.js/blob/master/LICENSE
@@ -30,15 +30,20 @@ governed by its respective license terms:
    - License: Public Domain
    - License URL: https://www.sqlite.org/copyright.html
 
+6. Bubblewrap 0.12.0 (independent executable in Linux distributions)
+   - Website: https://github.com/containers/bubblewrap
+   - License: GNU LGPL, see service-runtime/LICENSE-bubblewrap.txt
+   - Corresponding source: service-runtime/bubblewrap_0.12.0.orig.tar.xz
+
 External Optional System Tools (NOT bundled inside VideoCloub binaries; invoked
 only as independent system processes if installed by the user):
 
-6. FFmpeg / FFprobe
+7. FFmpeg / FFprobe
    - Website: https://ffmpeg.org/
    - License: GNU LGPL v2.1+ / GNU GPL v2+ (depending on system build)
    - License URL: https://ffmpeg.org/legal.html
 
-7. rclone (optional legacy storage backend)
+8. rclone (optional legacy storage backend)
    - Website: https://rclone.org/
    - License: MIT License
    - License URL: https://github.com/rclone/rclone/blob/master/COPYING

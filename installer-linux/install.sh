@@ -32,7 +32,7 @@ ENABLE_SYSTEMD=""     # yes | no
 ENABLE_LINGER=""      # yes | no
 INSTALL_APP_MENU=""   # yes | no
 CREATE_DESKTOP_ICON="" # yes | no
-INSTALL_FFMPEG=""     # yes | no
+INSTALL_FFMPEG="yes"  # yes | no
 CONFIGURE_UFW=""      # yes | no
 
 usage() {
@@ -49,6 +49,7 @@ Opciones:
   --port <puerto>       Puerto HTTP (por defecto: 8765)
   --with-systemd        Activar servicio automático systemd
   --no-systemd          No configurar servicio systemd
+  --no-ffmpeg           Omitir la instalación automática de FFmpeg y FFprobe
   --desktop-icon        Crear también acceso directo en el Escritorio (modo --desktop)
   --yes, -y             Modo no interactivo (acepta opciones detectadas/indicadas)
   -h, --help            Muestra esta ayuda
@@ -66,6 +67,7 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="${2:?Falta valor para --port}"; shift 2 ;;
     --with-systemd) ENABLE_SYSTEMD="yes"; shift ;;
     --no-systemd) ENABLE_SYSTEMD="no"; shift ;;
+    --no-ffmpeg) INSTALL_FFMPEG="no"; shift ;;
     --desktop-icon) CREATE_DESKTOP_ICON="yes"; shift ;;
     --yes|-y) NON_INTERACTIVE=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -184,6 +186,34 @@ run_as_root() {
   fi
 }
 
+# El servicio integrado sólo puede ejecutar los dos binarios del sistema.
+# Una copia en el PATH del instalador no basta para Landlock o Bubblewrap.
+media_tools_ready() {
+  local tool mode owner
+  for tool in /usr/bin/ffmpeg /usr/bin/ffprobe; do
+    [[ -f "$tool" && -x "$tool" && ! -L "$tool" ]] || return 1
+    read -r owner mode < <(stat -c '%u %a' "$tool") || return 1
+    [[ "$owner" == 0 ]] && (( (8#$mode & 06022) == 0 && (8#$mode & 0001) != 0 )) || return 1
+    env -i PATH=/usr/bin:/bin LANG=C "$tool" -version </dev/null >/dev/null 2>&1 || return 1
+  done
+}
+
+ensure_media_tools() {
+  media_tools_ready && return 0
+  echo "-> Preparando FFmpeg y FFprobe para el servicio integrado..."
+  if [[ ! -x /usr/bin/apt-get ]]; then
+    echo "Falta el paquete ffmpeg del sistema. Instálalo con el gestor de tu distribución y vuelve a ejecutar el instalador." >&2
+    return 1
+  fi
+  # --reinstall también repara un paquete registrado con un binario ausente.
+  # Usar el índice local cuando esté disponible. Actualizarlo sólo si falla.
+  local -a install=(env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends --no-remove --reinstall ffmpeg)
+  if ! run_as_root "${install[@]}"; then
+    run_as_root /usr/bin/apt-get update -qq && run_as_root "${install[@]}" || return 1
+  fi
+  media_tools_ready
+}
+
 # ---------------------------------------------------------------------------
 # Comprobación de requisitos básicos
 # ---------------------------------------------------------------------------
@@ -197,7 +227,7 @@ done
 ARCH="$(detect_arch)"
 DETECTED_PROFILE="$(detect_desktop_env)"
 HAS_FFMPEG=0
-command -v ffmpeg >/dev/null 2>&1 && HAS_FFMPEG=1
+media_tools_ready && HAS_FFMPEG=1
 HAS_SYSTEMD=0
 command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]] && HAS_SYSTEMD=1
 HAS_UFW=0
@@ -212,7 +242,7 @@ echo "=================================================================="
 echo "  VideoCloub · Instalador para Linux (${ARCH})"
 echo "=================================================================="
 echo "  Entorno detectado : $([[ "$DETECTED_PROFILE" == "desktop" ]] && echo "Escritorio (${XDG_CURRENT_DESKTOP:-GUI})" || echo "Servidor / Headless")"
-echo "  FFmpeg            : $([[ "$HAS_FFMPEG" -eq 1 ]] && echo "Instalado" || echo "No detectado")"
+echo "  FFmpeg y FFprobe  : $([[ "$HAS_FFMPEG" -eq 1 ]] && echo "Disponibles" || echo "Faltan o requieren reparación")"
 echo "  systemd           : $([[ "$HAS_SYSTEMD" -eq 1 ]] && echo "Disponible" || echo "No disponible")"
 echo "=================================================================="
 echo ""
@@ -312,14 +342,6 @@ else
   CREATE_DESKTOP_ICON="no"
 fi
 
-if [[ "$HAS_FFMPEG" -eq 0 && -z "$INSTALL_FFMPEG" ]]; then
-  if command -v apt-get >/dev/null 2>&1; then
-    INSTALL_FFMPEG="$(ask_yes_no "FFmpeg no está instalado (necesario para vídeo HLS/subtítulos). ¿Instalarlo con apt?" "yes")"
-  else
-    INSTALL_FFMPEG="no"
-  fi
-fi
-
 if [[ "$HAS_UFW" -eq 1 && "$BIND_HOST" == "0.0.0.0" && -z "$CONFIGURE_UFW" ]]; then
   CONFIGURE_UFW="$(ask_yes_no "Se detectó el cortafuegos UFW activo. ¿Abrir el puerto ${PORT}/tcp para tu red local?" "yes")"
 fi
@@ -336,12 +358,14 @@ fi
 echo ""
 
 # ---------------------------------------------------------------------------
-# Instalación opcional de FFmpeg
-# ---------------------------------------------------------------------------
-if [[ "${INSTALL_FFMPEG:-no}" == "yes" ]]; then
-  echo "-> Instalando FFmpeg..."
-  run_as_root apt-get update -qq
-  run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg
+# Preparar las herramientas antes de reemplazar una instalación existente.
+if [[ "$INSTALL_FFMPEG" == "yes" ]] && ! ensure_media_tools; then
+  echo "No se pudieron preparar FFmpeg y FFprobe. Comprueba los permisos y la conexión y vuelve a ejecutar el instalador." >&2
+  if [[ "$INSTALL_SCOPE" == "system" ]]; then
+    echo "Se conserva la instalación anterior. Para continuar sin audio usa --no-ffmpeg." >&2
+    exit 1
+  fi
+  echo "La instalación de usuario continuará sin verificación de audio integrada." >&2
 fi
 
 # ---------------------------------------------------------------------------
@@ -407,19 +431,36 @@ echo "-> Validando binario instalado..."
 # ---------------------------------------------------------------------------
 if [[ "$ENABLE_SYSTEMD" == "yes" ]]; then
   if [[ "$INSTALL_SCOPE" == "system" ]]; then
-    SERVICE_USER="videocloub"
-    DATA_DIR="/var/lib/videocloub"
-    if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
-      echo "-> Creando usuario de sistema sin privilegios '${SERVICE_USER}'..."
-      run_as_root useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin --user-group "$SERVICE_USER"
-    fi
-    run_as_root mkdir -p "$DATA_DIR"
-    run_as_root chown -R "${SERVICE_USER}:${SERVICE_USER}" "$DATA_DIR"
-    run_as_root chmod 750 "$DATA_DIR"
-
     UNIT_PATH="/etc/systemd/system/videocloub-server.service"
-    echo "-> Configurando servicio systemd de sistema (${UNIT_PATH})..."
-    cat <<EOF | run_as_root tee "$UNIT_PATH" >/dev/null
+    if [[ -f "$UNIT_PATH" ]] && ! run_as_root grep -q '^User=' "$UNIT_PATH" && run_as_root test -d /root/.local/share/videocloub; then
+      echo "Se conserva la unidad antigua con su biblioteca. El servicio integrado necesita una cuenta sin privilegios."
+    else
+      SERVICE_USER="videocloub"
+      DATA_DIR="/var/lib/videocloub"
+      # El instalador de fuentes también puede reservar un UID alto para el servicio.
+      is_service_user() {
+        local login_shell
+        login_shell="$(getent passwd "$1" | cut -d: -f7)" || return 1
+        [[ "$(id -u "$1")" != 0 && "$(id -Gn "$1")" == "$1" ]] || return 1
+        [[ "$login_shell" == */nologin || "$login_shell" == */false ]]
+      }
+      if id -u "$SERVICE_USER" >/dev/null 2>&1 && ! is_service_user "$SERVICE_USER"; then
+        SERVICE_USER="videocloub-core"
+      fi
+      if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
+        echo "-> Creando usuario de sistema sin privilegios '${SERVICE_USER}'..."
+        run_as_root useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin --user-group "$SERVICE_USER"
+      fi
+      if ! is_service_user "$SERVICE_USER"; then
+        echo "La cuenta $SERVICE_USER no es una cuenta de sistema sin privilegios." >&2
+        exit 1
+      fi
+      run_as_root mkdir -p "$DATA_DIR"
+      run_as_root chown -R "${SERVICE_USER}:${SERVICE_USER}" "$DATA_DIR"
+      run_as_root chmod 750 "$DATA_DIR"
+
+      echo "-> Configurando servicio systemd de sistema (${UNIT_PATH})..."
+      cat <<EOF | run_as_root tee "$UNIT_PATH" >/dev/null
 [Unit]
 Description=VideoCloub Personal Media Server
 After=network-online.target
@@ -443,8 +484,11 @@ Environment=VIDEOCLOUB_DATA_DIR=${DATA_DIR}
 [Install]
 WantedBy=multi-user.target
 EOF
+    fi
     run_as_root systemctl daemon-reload
-    run_as_root systemctl enable --now videocloub-server.service
+    # Un servicio ya activo debe volver a detectar las herramientas al crear el aislamiento.
+    run_as_root systemctl enable videocloub-server.service
+    run_as_root systemctl restart videocloub-server.service
   else
     UNIT_DIR="${HOME}/.config/systemd/user"
     UNIT_PATH="${UNIT_DIR}/videocloub.service"
@@ -467,7 +511,8 @@ Environment=PATH=${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
 WantedBy=default.target
 EOF
     systemctl --user daemon-reload
-    systemctl --user enable --now videocloub.service
+    systemctl --user enable videocloub.service
+    systemctl --user restart videocloub.service
     if [[ "${ENABLE_LINGER:-no}" == "yes" ]] && command -v loginctl >/dev/null 2>&1; then
       run_as_root loginctl enable-linger "$USER" || true
     fi

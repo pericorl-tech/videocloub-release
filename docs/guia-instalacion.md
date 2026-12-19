@@ -7,6 +7,8 @@ Esta guía describe los requisitos de equipo necesarios y los pasos exactos para
 
 ---
 
+> **Idioma del audio en VideoCloub 1.16.0.** Si usas un plugin compatible, consulta cómo [activar la detección local](manual-usuario.md#detección-automática-de-idioma-en-el-equipo) para comprobar las pistas sin una cuenta de IA externa.
+
 ## 1. Requisitos del equipo
 
 VideoCloub está diseñado para funcionar de forma ligera y continua (24/7) incluso en equipos modestos como una Raspberry Pi o un mini PC doméstico, ya que **no recodifica el vídeo en CPU** durante la reproducción HLS (`-c:v copy`).
@@ -49,36 +51,26 @@ El paquete oficial de VideoCloub **ya incluye su propio entorno autocontenido** 
 
 ## 2. Instalación en Ubuntu, Debian y Raspberry Pi OS (Linux)
 
-### 2.1 Paso 1: Instalar `ffmpeg` (recomendado)
+### 2.1 Preparación automática del audio
 
-Abre una terminal e instala `ffmpeg` y `curl` desde los repositorios oficiales:
+En Ubuntu, Debian y Raspberry Pi OS, el instalador comprueba `/usr/bin/ffmpeg` y `/usr/bin/ffprobe`. Si falta alguno o no funciona, instala o repara el paquete `ffmpeg` con APT y verifica ambos ejecutables antes de sustituir la aplicación. La instalación de sistema ya utiliza permisos de administrador. En modo usuario, el sistema puede pedir autorización para instalar el paquete.
 
-```bash
-sudo apt update
-sudo apt install -y ffmpeg curl
-```
+Usa `--no-ffmpeg` para omitir la instalación del paquete. Sin estas herramientas el servicio integrado no puede analizar las pistas. Para reintentarlo, ejecuta de nuevo el instalador sin esa opción. Se mantienen los datos de la aplicación.
 
-Comprueba que ambos comandos están disponibles:
+### 2.2 Ejecutar el instalador oficial interactivo
 
-```bash
-ffmpeg -version | head -n 1
-ffprobe -version | head -n 1
-```
-
-### 2.2 Paso 2: Ejecutar el instalador oficial interactivo
-
-Descarga y ejecuta el instalador oficial (`deploy/install-linux.sh` o el publicado en [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release)). El asistente **detecta automáticamente** tu arquitectura (`amd64` o `arm64`) y si estás en **Ubuntu Escritorio** o en un **Servidor sin entorno gráfico**, y te guía con opciones claras y sencillas:
+Descarga y ejecuta el instalador oficial (`installer-linux/install.sh` o el publicado en [`videocloub-release`](https://github.com/pericorl-tech/videocloub-release)). El asistente **detecta automáticamente** tu arquitectura (`amd64` o `arm64`) y si estás en **Ubuntu Escritorio** o en un **Servidor sin entorno gráfico**, y te guía con opciones claras y sencillas:
 
 - **Perfil Escritorio vs Servidor**: en Escritorio crea el icono en el Menú de Aplicaciones (y opcionalmente en el Escritorio) para abrir `localhost` como **ventana de aplicación dedicada** (`videocloub desktop`) sin barra de direcciones ni pestañas.
 - **Ámbito de instalación**: Usuario (`~/.local/opt/videocloub`, sin `sudo`) o Sistema (`/opt/videocloub`, con `sudo`).
 - **Red y puerto**: puerto personalizable (`8765` por defecto), acceso en red local (`0.0.0.0`) o solo local (`127.0.0.1`), y apertura opcional del puerto en `ufw`.
-- **Inicio automático con `systemd`** y comprobación/instalación opcional de `ffmpeg`.
+- **Inicio automático con `systemd`** y preparación automática de FFmpeg y FFprobe.
 
 ```bash
-bash deploy/install-linux.sh
+bash installer-linux/install.sh
 ```
 
-*(O en modo desatendido con valores personalizados: `bash deploy/install-linux.sh --yes --desktop --port 8765` o `sudo bash deploy/install-linux.sh --yes --system --server --host 0.0.0.0`.)*
+*(O en modo desatendido con valores personalizados: `bash installer-linux/install.sh --yes --desktop --port 8765` o `sudo bash installer-linux/install.sh --yes --system --server --host 0.0.0.0`.)*
 
 Si prefieres la **instalación rápida automática** directa desde `videocloub-release` (detecta automáticamente Escritorio/Servidor, puerto `8765`, acceso LAN y `systemd` sin preguntas interactivas):
 
@@ -343,7 +335,9 @@ Para importar vídeos o analizar audio con plugins, comprueba que `ffprobe -vers
 
 El [SDK v1](desarrollo-plugins.md) ejecuta los módulos Python en Linux mediante `/usr/bin/python3` y `libseccomp.so.2`. En Debian o Ubuntu puedes instalarlos con `sudo apt install python3 libseccomp2`. El binario para Windows x64 incluye su propio intérprete. Requiere un perfil de usuario cargado, una carpeta temporal local con permisos NTFS y compatibilidad con AppContainer de privilegios reducidos (LPAC) y Job Objects. Si el sistema impide crear o verificar el aislamiento, el núcleo bloquea la ejecución del módulo. Los paquetes que solo aportan interfaz web no necesitan estas dependencias.
 
-Desde la versión 1.9.0, los binarios oficiales incluyen CPython 3.12 para los [servicios que vienen dentro de un plugin firmado](desarrollo-plugins.md#servicio-incluido-en-el-vcp). En Linux el servicio requiere una cuenta sin privilegios, Landlock ABI 3 o posterior y libseccomp. En Windows x64 se ejecuta en un proceso LPAC. Al autorizarlo, VideoCloub prepara la carpeta privada e inicia el servicio. Si el sistema no permite aislarlo, el plugin queda desactivado.
+Desde la versión 1.9.0, los binarios oficiales incluyen CPython 3.12 para los [servicios que vienen dentro de un plugin firmado](desarrollo-plugins.md#servicio-incluido-en-el-vcp). En Linux el servicio se ejecuta con una cuenta sin privilegios y libseccomp. El núcleo usa Landlock ABI 3 o posterior cuando está disponible. Si falta, los paquetes Linux AMD64 y ARM64 incluyen Bubblewrap y lo seleccionan automáticamente. Esta alternativa necesita espacios de nombres de usuario sin privilegios habilitados. El instalador conserva la política de seguridad del sistema. En Windows x64 se ejecuta en un proceso LPAC. Al autorizarlo, VideoCloub prepara la carpeta privada e inicia el servicio. Si el sistema no permite aislarlo, el plugin queda desactivado.
+
+El instalador de Linux prepara FFmpeg y FFprobe desde la distribución en equipos con APT. El servicio puede ejecutar `/usr/bin/ffmpeg`, `/usr/bin/ffprobe` y el cargador de glibc de su arquitectura. Deben ser archivos de `root` sin permiso de escritura para el grupo ni para otros usuarios. Si los instalas con VideoCloub en marcha, reinicia el servidor para que el aislamiento reconozca las herramientas y vuelve a probar la escucha desde el plugin.
 
 Si el administrador ya configuró un socket Unix o una canalización local de Windows, ese servicio externo tiene prioridad. Para cambiar al incluido, desactiva el plugin, retira la configuración del canal externo, reinicia VideoCloub y vuelve a autorizarlo. Los datos del servicio externo no se migran automáticamente.
 
