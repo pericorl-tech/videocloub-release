@@ -108,7 +108,7 @@ Abre **IA** en la barra principal o **Ajustes → Inteligencia artificial**. Eli
 
 | Modalidad | Funcionamiento |
 |---|---|
-| Solo en este dispositivo | Desactiva el envío de títulos y audio a la IA. Activa el detector en la biblioteca, en el complemento de descargas o en ambos. |
+| Solo en este dispositivo | Desactiva el envío de títulos y audio a la IA. La biblioteca activa por defecto la detección con variantes de español. El detector de Descargas se configura por separado. |
 | IA compartida de VideoCloub | Piloto abierto para adultos. Pulsa **Comprobar acceso y activar** y confirma el alta de la instalación sin introducir una clave propia. Los títulos y cortes autorizados pasan por Cloudflare y Google Gemini. Todas las instalaciones comparten una cola con capacidad diaria limitada. |
 | Mi cuenta de Gemini | Elige una cuenta guardada o crea una [clave de Gemini](https://aistudio.google.com/apikey). Pégala y pulsa **Comprobar y activar**. VideoCloub prueba un tono y una ficha ficticia, guarda la clave en la bóveda y asigna Decision 2 con Decision 1 de respaldo para ambas tareas. Las solicitudes van directamente a Google, sin pasar por la cola de VideoCloub. Se aplican los límites y precios de tu cuenta. Si antes solo configuraste el audio, vuelve a comprobar tu cuenta para activar los títulos. |
 
@@ -122,10 +122,12 @@ Para continuar con la pestaña cerrada, en **Plugins** concede el permiso de ver
 
 #### Verificar el idioma de archivos de la biblioteca
 
-En **Ajustes → IA → IA local de la biblioteca**, elige el detector que quieres activar en el servidor. Funciona sin instalar el complemento de Descargas. Las aplicaciones empaquetadas ya incluyen el motor. Si ejecutas desde el código fuente con Python 3.12, instala también `onnxruntime==1.26.0` en ese entorno. Se necesitan FFmpeg y FFprobe.
+Al iniciar un servidor compatible sin una elección previa, VideoCloub prepara el detector con variantes de español en segundo plano (unos 490 MB en total). En **Ajustes → IA → IA local de la biblioteca** puedes consultar el progreso, elegir el detector básico o desactivarlo. La elección se conserva al reiniciar y actualizar. Funciona sin instalar el complemento de Descargas. Las aplicaciones empaquetadas ya incluyen el motor. Si ejecutas desde el código fuente con Python 3.12, instala también `onnxruntime==1.26.0` en ese entorno. Se necesitan FFmpeg y FFprobe.
 
 - **Básico** descarga unos 88 MB. Silero detecta voz y VoxLingua107 identifica el idioma. Puede indicar español sin distinguir la variante.
 - **Con variantes** añade unos 402 MB para Whisper Tiny y Voxlect. Intenta distinguir castellano y español latino. Si ya hay modelos compatibles de Descargas, se copian al directorio de la biblioteca tras verificar su contenido. Puedes desactivar el detector sin borrar los modelos.
+
+Mientras se preparan los modelos, las verificaciones quedan en cola. Si la descarga se interrumpe, se reintenta al reiniciar el servidor. También puedes reintentarla en Ajustes. El audio sigue en el servidor durante la espera.
 
 Elige **Solo en este dispositivo** y guarda la modalidad para mantener el audio en el servidor. Si utilizas la IA compartida o tu cuenta de Gemini, la confirmación de cada revisión indica el destino de las pistas dudosas. Sin detector local activo, la modalidad de Gemini seleccionada revisa directamente las pistas autorizadas.
 

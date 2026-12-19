@@ -7,7 +7,7 @@ Esta guía describe los requisitos de equipo necesarios y los pasos exactos para
 
 ---
 
-> **Idioma del audio en VideoCloub 1.16.0.** Si usas un plugin compatible, consulta cómo [activar la detección local](manual-usuario.md#detección-automática-de-idioma-en-el-equipo) para comprobar las pistas sin una cuenta de IA externa.
+> **Idioma del audio desde VideoCloub 1.17.4.** Si aún no has elegido un detector, reserva unos 490 MB para los modelos de la [biblioteca](manual-usuario.md#verificar-el-idioma-de-archivos-de-la-biblioteca). Al arrancar, el servidor reutiliza los modelos compatibles y descarga los que falten en segundo plano desde GitHub y Hugging Face. Puedes cambiar al detector básico o desactivarlo en **Ajustes → IA → IA local de la biblioteca**. Los [plugins compatibles](manual-usuario.md#detección-automática-de-idioma-en-el-equipo) se configuran por separado.
 
 ## 1. Requisitos del equipo
 
