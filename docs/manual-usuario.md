@@ -108,7 +108,7 @@ Abre **IA** en la barra principal o **Ajustes → Inteligencia artificial**. Eli
 
 | Modalidad | Funcionamiento |
 |---|---|
-| Solo en este dispositivo | Desactiva el envío de títulos y audio a la IA. La biblioteca activa por defecto la detección con variantes de español. El detector de Descargas se configura por separado. |
+| Solo en este dispositivo | Desactiva el envío de títulos y audio a la IA. La biblioteca activa por defecto la detección con variantes de español. Los plugins autorizados pueden utilizar los mismos modelos. |
 | IA compartida de VideoCloub | Piloto abierto para adultos. Pulsa **Comprobar acceso y activar** y confirma el alta de la instalación sin introducir una clave propia. Los títulos y cortes autorizados pasan por Cloudflare y Google Gemini. Todas las instalaciones comparten una cola con capacidad diaria limitada. |
 | Mi cuenta de Gemini | Elige una cuenta guardada o crea una [clave de Gemini](https://aistudio.google.com/apikey). Pégala y pulsa **Comprobar y activar**. VideoCloub prueba un tono y una ficha ficticia, guarda la clave en la bóveda y asigna Decision 2 con Decision 1 de respaldo para ambas tareas. Las solicitudes van directamente a Google, sin pasar por la cola de VideoCloub. Se aplican los límites y precios de tu cuenta. Si antes solo configuraste el audio, vuelve a comprobar tu cuenta para activar los títulos. |
 
@@ -118,14 +118,14 @@ En la modalidad compartida, usa solo títulos y audios que puedas compartir. Goo
 
 El complemento usa el detector local si está activo. Cuando falta evidencia y has autorizado el envío, las modalidades en la nube permiten analizar cortes de hasta 20 segundos. Con cuenta propia se envían directamente a Google. Si cambias de proveedor con una revisión compartida pendiente, se intenta cancelar el turno anterior antes de enviar el audio. Los trabajos autorizados como exclusivamente locales se conservan locales.
 
-Para continuar con la pestaña cerrada, en **Plugins** concede el permiso de verificación de audio en segundo plano al complemento gestionado de descargas. Se requiere también su permiso de IA, un perfil adulto y una verificación autorizada. Mantén VideoCloub en ejecución. Puedes revocar el permiso. Las cuentas, modelos personalizados, ajustes de títulos y límites anteriores siguen en **Opciones avanzadas**.
+Para continuar con la pestaña cerrada, en **Plugins** concede el permiso de verificación de audio en segundo plano al servicio gestionado del complemento. Se requiere también su permiso de IA, un perfil adulto y una verificación autorizada. Mantén VideoCloub en ejecución. Puedes revocar el permiso. Las cuentas, modelos personalizados, ajustes de títulos y límites anteriores siguen en **Opciones avanzadas**.
 
 #### Verificar el idioma de archivos de la biblioteca
 
-Al iniciar un servidor compatible sin una elección previa, VideoCloub prepara el detector con variantes de español en segundo plano (unos 490 MB en total). En **Ajustes → IA → IA local de la biblioteca** puedes consultar el progreso, elegir el detector básico o desactivarlo. La elección se conserva al reiniciar y actualizar. Funciona sin instalar el complemento de Descargas. Las aplicaciones empaquetadas ya incluyen el motor. Si ejecutas desde el código fuente con Python 3.12, instala también `onnxruntime==1.26.0` en ese entorno. Se necesitan FFmpeg y FFprobe.
+Al iniciar un servidor compatible sin una elección previa, VideoCloub prepara el detector con variantes de español en segundo plano (unos 490 MB en total). En **Ajustes → IA → IA local de la biblioteca** puedes consultar el progreso, elegir el detector básico o desactivarlo. La elección se conserva al reiniciar y actualizar. Funciona sin instalar plugins. Las aplicaciones empaquetadas ya incluyen el motor. Si ejecutas desde el código fuente con Python 3.12, instala también `onnxruntime==1.26.0` en ese entorno. Se necesitan FFmpeg y FFprobe.
 
 - **Básico** descarga unos 88 MB. Silero detecta voz y VoxLingua107 identifica el idioma. Puede indicar español sin distinguir la variante.
-- **Con variantes** añade unos 402 MB para Whisper Tiny y Voxlect. Intenta distinguir castellano y español latino. Si ya hay modelos compatibles de Descargas, se copian al directorio de la biblioteca tras verificar su contenido. Puedes desactivar el detector sin borrar los modelos.
+- **Con variantes** añade unos 402 MB para Whisper Tiny y Voxlect. Intenta distinguir castellano y español latino. VideoCloub reutiliza modelos compatibles de versiones anteriores tras verificar su contenido. Puedes desactivar el detector sin borrar los modelos.
 
 Mientras se preparan los modelos, las verificaciones quedan en cola. Si la descarga se interrumpe, se reintenta al reiniciar el servidor. También puedes reintentarla en Ajustes. El audio sigue en el servidor durante la espera.
 
@@ -137,17 +137,11 @@ Puedes cerrar la pestaña o reiniciar VideoCloub. La revisión conserva los cort
 
 #### Detección automática de idioma en el equipo
 
-Desde VideoCloub 1.16.0, los plugins compatibles pueden incluir un detector de voz e idioma en su servicio. Para usarlo en Linux, comprueba que tienes FFmpeg y FFprobe en `/usr/bin`. El instalador los prepara en sistemas con APT. En Windows, comprueba si el plugin requiere un servicio externo.
+Desde VideoCloub 1.18.0, los plugins compatibles comparten los modelos locales de la biblioteca. En **Ajustes → Plugins**, comprueba el editor y autoriza **Identificar audio en este equipo**. Es independiente del permiso para enviar muestras a un proveedor externo.
 
-Abre **Ajustes → IA → IA local · Idioma del audio** para ver el estado del detector de tu perfil. También puedes buscar **IA local** en Ajustes. Pulsa **Configurar plugin** para abrir su panel. Durante la descarga, el estado se actualiza automáticamente. Si aparece **Audio no disponible**, sigue las indicaciones de la tarjeta y pulsa **Actualizar estado**. Consultar el estado no envía muestras ni activa proveedores de IA.
+El servidor prepara los cinco archivos una sola vez (unos 490 MB). La biblioteca y los plugins pueden usar la detección local por separado. Si ya tenías una copia compatible, el servidor verifica su contenido antes de reutilizarla. Durante la instalación, las comprobaciones esperan en cola. Abre **Ajustes → IA** para consultar el estado. Puedes desactivar el análisis en la configuración de cada plugin sin borrar los modelos ni cambiar la biblioteca.
 
-En **Ajustes → Plugins**, revisa el permiso **Enviar muestras de audio**. Puede ser necesario también para el análisis local y permite consultar al proveedor de audio si lo tienes configurado. En **Configurar** del plugin, activa la IA local para tu perfil y espera a que se descarguen y verifiquen los modelos. Elige un idioma y activa la verificación al programar la descarga.
-
-Para mantener las muestras en el equipo, elige el modo exclusivamente local. Si el plugin selecciona el modo según los proveedores disponibles, deja el idioma del audio sin proveedor antes de programar la tarea. Los trabajos exclusivamente locales de un servicio integrado compatible pueden continuar con la pestaña cerrada. Si falta diálogo o la variante queda sin confirmar, revisa las pistas manualmente. Puedes desactivar la IA local en el mismo panel.
-
-Para distinguir castellano y latino, activa la IA local y abre **Configurar plugin → Identificación local de idiomas**. Si aparece **Descargar y activar Voxlect**, esta opción experimental añade 402 MB. Si ya tenías Voxlect y ves **Actualizar filtro**, pulsa **Descargar Whisper Tiny · 41 MB**. Se conservan los pesos de Voxlect. La [ficha de Voxlect](https://huggingface.co/tiantiaf/voxlect-spanish-dialect-whisper-small) excluye el uso comercial.
-
-En **Ajustes → IA** puedes comprobar que Whisper Tiny y Voxlect están disponibles. Whisper identifica el idioma sin transcribir el diálogo. Si reconoce español, Voxlect analiza el acento. La comprobación tiene prioridad baja y puede tardar varios minutos por pista en una Raspberry Pi 4. Las pistas dudosas quedan para revisión. **Desactivar Voxlect** conserva la detección básica de idiomas.
+Whisper Tiny identifica el idioma y Voxlect analiza el acento del español. Revisa las pistas dudosas. La [ficha de Voxlect](https://huggingface.co/tiantiaf/voxlect-spanish-dialect-whisper-small) excluye el uso comercial.
 
 #### Gemini Decision para muchas consultas
 

@@ -27,6 +27,7 @@ Usa el [manifiesto del ejemplo](../sdk/example/plugin.json). El identificador cu
 | `playback.external` | Admite títulos externos sin ficha local. Requiere `playback.register` y `service.invoke`. |
 | `ai.rank.background` | Opcional. Compara títulos de perfiles adultos sin cada confirmación manual. Requiere editor de confianza, servicio vinculado, `service.invoke` y `service.lifecycle`. Puede generar costes. |
 | `ai.rank` | Puntúa coincidencias de texto con el modelo de metadatos. Cada consulta exige confirmación y puede generar costes. Funciona sin `service.invoke`. |
+| `ai.local` | [Identificación local de audio](#servicio-local-de-identificación-de-audio) con los modelos del servidor. Requiere servicio vinculado, editor de confianza y autorización. |
 | `ai.execute` | Solicita identificación de idioma por la bóveda de IA. También requiere `service.invoke`. Puede generar costes. |
 | `events.subscribe` | Consulta cambios de obras visibles para el perfil. |
 | `tv.actions` | Expone acciones declarativas en las fichas de Web TV. |
@@ -98,6 +99,25 @@ Con `ai.execute`, `ctx.audioLanguageAvailable` indica si la bóveda tiene asigna
 Recomienda al usuario [Gemini Decision 2 y Decision 1 de respaldo](manual-usuario.md#gemini-decision-para-muchas-consultas) para comprobar muchas pistas o comparar títulos. Desde 1.15.1, la bóveda aplica a cada modelo nativo sus propios límites locales de 200 solicitudes por minuto, 50.000 tokens de entrada por minuto y 20.000 solicitudes al día. La cuota efectiva de Google puede ser inferior. El plugin conserva el límite de operaciones del SDK y un solo trabajo en curso. El resto de los modelos comparte el límite de 12 trabajos de IA por hora y plugin, incluido un respaldo ordinario cuando se utiliza.
 
 La autorización del plugin no permite elegir proveedor o modelo. La bóveda comprueba el proveedor y el modelo asignado a cada tarea. Si se rechaza la tarea antes de entregar la muestra, conserva su posición y espera antes de reintentar. Evita repetir un envío de resultado desconocido. [Admisión y consumo por modelo](03-arquitectura/gemini-decision-1.md#cupos-y-respaldo).
+
+### Servicio local de identificación de audio
+
+Desde VideoCloub 1.18.0, un servicio vinculado a un plugin firmado de confianza puede solicitar el permiso **opcional** `ai.local` junto con `service.invoke` y `service.lifecycle`. La inferencia se ejecuta en el servidor. El permiso permite trabajar en segundo plano para perfiles adultos y es independiente de `ai.execute`, reservado a proveedores externos. La biblioteca y los plugins comparten el instalador, la caché verificada y el turno de inferencia. Desactivar un consumidor no desactiva a los demás.
+
+El intercambio usa el canal privado de servicios del SDK v1 y la revisión autorizada. El núcleo inicia las dos operaciones. No se exponen rutas del servidor, sesiones ni claves a la interfaz.
+
+1. El núcleo envía `sdk.local.poll` con `profile_id=0` y `payload.state` igual a `downloading`, `ready`, `failed` o `unsupported`. En estado `ready`, `payload.models` contiene las huellas SHA-256 de los modelos disponibles. Si no hay trabajo o el servicio todavía no está listo, responde con `{"result":{}}`. Mantén las revisiones en espera durante la instalación.
+2. En estado `ready` puedes entregar un corte por turno. Devuelve en `result` las cuatro propiedades de la tabla. Conserva la solicitud hasta recibir la respuesta y descarta las respuestas de trabajos cancelados o revisiones antiguas.
+3. El núcleo responde al perfil de origen mediante `sdk.local.report`, con `payload.id` y `payload.result`. Devuelve `{"result":{"ok":true}}`. El dictamen puede ser `null` por falta de evidencia o un objeto con `idioma`, `confianza` y `dialogo`. Puede incluir `whisper:true` y una puntuación `voxlect` si hay español. Un único valor de acento no determina la variante de una pista. El consumidor decide cómo combinar los cortes.
+
+| Propiedad | Contrato |
+|---|---|
+| `id` | Identificador aleatorio de 32 caracteres hexadecimales en minúsculas |
+| `profile` | Entero positivo del perfil adulto propietario |
+| `regional` | Booleano. Activa Whisper Tiny y la evaluación del acento español |
+| `mp3` | MP3 en Base64 estándar, de 1.024 a 192.000 bytes antes de codificar. Se analizan hasta 20 segundos. Se recomienda mono a 16 kHz y 64 kbit/s |
+
+El núcleo no envía estos cortes a la nube. Cualquier consulta externa exige su propia autorización. No guardes el audio en registros ni reintentes una solicitud cancelada. El servicio puede reutilizar modelos de instalaciones anteriores. Elimina una copia privada obsoleta solo tras comprobar que su contenido coincide con una huella comunicada por el servidor.
 
 ### 3.1 Puntuar coincidencias de texto
 
